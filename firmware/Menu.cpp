@@ -86,16 +86,16 @@ void Menu::render(String label) {
       tft.setTextColor(fontColor, fontColor);
       tft.drawString(FIRMWARE_VERSION, 118, 1); 
       tft.fillRoundRect(5 + currentInd * 40, 50, 30, 5, 2, TFT_WHITE);
-      drawSVGKey_round(tft, 5, 20, TFT_WHITE);
-      drawSVGRecents(tft, 36, 17);
-      drawSVGCredit_card(tft, 80, 20);
-      drawSVGNotepad_text(tft, 114, 20); 
+      drawSVGKey_round(tft, 5, 23, TFT_WHITE);
+      drawSVGRecents(tft, 36, 20);
+      drawSVGCredit_card(tft, 80, 23);
+      drawSVGNotepad_text(tft, 114, 23); 
       if (this->isBtMode) {
-        tft.drawBitmap(130, 52, epd_bitmap_bluetooth_svgrepo_com__1_, 18, 18, fontColor);
+        tft.drawBitmap(133, 59, epd_bitmap_bluetooth_svgrepo_com__1_, 18, 18, fontColor);
         
       }else {
         
-        tft.drawBitmap(130, 52, epd_bitmap_usb_193_svgrepo_com, 18, 18, fontColor);
+        tft.drawBitmap(133, 59, epd_bitmap_usb_193_svgrepo_com, 18, 18, fontColor);
       }
 //      drawSVGRecent_svgrepo_com(tft, 0 ,10);
       tft.setTextFont(2);

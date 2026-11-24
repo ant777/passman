@@ -4,7 +4,7 @@
 #include <BLEUtils.h>
 #include <BLE2902.h>
 
-#define SERVICE_UUID        "6fe56dde-8e9b-45c5-96ee-7c8aea360a94" // Custom Service UUID
+#define SERVICE_UUID_SELF        "6fe56dde-8e9b-45c5-96ee-7c8aea360a94" // Custom Service UUID
 #define CHARACTERISTIC_UUID "46017b0a-60bd-4d8d-9fd9-22d15de3ae0f" // Custom Characteristic UUID
 BLEService *pService;
 BLECharacteristic *pCharacteristic;
@@ -238,7 +238,7 @@ void setupBLEServer() {
     BLEDevice::init("PassMan"); // Name of the device
     BLEServer *pServer = BLEDevice::createServer();
     pServer->setCallbacks(new MyServerCallbacks());
-    pService = pServer->createService(SERVICE_UUID);
+    pService = pServer->createService(SERVICE_UUID_SELF);
     pCharacteristic = pService->createCharacteristic(
                         CHARACTERISTIC_UUID,
                         BLECharacteristic::PROPERTY_READ   |
@@ -251,7 +251,7 @@ void setupBLEServer() {
 
     pService->start();
     BLEAdvertising *pAdvertising = BLEDevice::getAdvertising();
-    pAdvertising->addServiceUUID(SERVICE_UUID);
+    pAdvertising->addServiceUUID(SERVICE_UUID_SELF);
     pAdvertising->setScanResponse(false);
     pAdvertising->setMinPreferred(0x0);  // set value to 0x00 to not advertise this parameter
     BLEDevice::startAdvertising();

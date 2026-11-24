@@ -308,7 +308,9 @@ void toggleKeyboardMode(bool reenable = false) {
   if (autostartBluetooth) {
         
         // Define your custom MAC address (ensure bit 0 of the first byte is NOT 1)
-        uint8_t new_mac[6] = {0x24, 0x0A, 0xC4, 0x01, 0x02, 0x03};
+        uint8_t new_mac[6];
+        esp_base_mac_addr_get(new_mac); 
+        new_mac[5] = new_mac[5] + 1;
         // Set the base MAC address (affects both Wi-Fi and Bluetooth)
         esp_base_mac_addr_set(new_mac); 
     

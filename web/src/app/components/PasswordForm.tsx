@@ -59,7 +59,8 @@ export function PasswordForm({ onSave, editEntry, onCancelEdit, defaultType = 'p
 
 
   useEffect(() => {
-    setContents(editEntry.contents);
+      setContents(editEntry && editEntry.contents ? editEntry.contents : '');
+
   }, [editEntry]);
   const handleGenerate = () => {
     const actualMin = Math.max(4, Math.min(minLength, maxLength));
