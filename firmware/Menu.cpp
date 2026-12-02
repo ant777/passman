@@ -85,11 +85,13 @@ void Menu::render(String label) {
       tft.setTextFont(1);
       tft.setTextColor(fontColor, fontColor);
       tft.drawString(FIRMWARE_VERSION, 118, 1); 
+      tft.setTextFont(4);
+      tft.drawString(String(this->passKey), 1, 1); 
       tft.fillRoundRect(5 + currentInd * 40, 50, 30, 5, 2, TFT_WHITE);
-      drawSVGKey_round(tft, 5, 23, TFT_WHITE);
-      drawSVGRecents(tft, 36, 20);
-      drawSVGCredit_card(tft, 80, 23);
-      drawSVGNotepad_text(tft, 114, 23); 
+      drawSVGKey_round(tft, 5, 25, TFT_WHITE);
+      drawSVGRecents(tft, 36, 22);
+      drawSVGCredit_card(tft, 80, 25);
+      drawSVGNotepad_text(tft, 114, 25); 
       if (this->isBtMode) {
         tft.drawBitmap(133, 59, epd_bitmap_bluetooth_svgrepo_com__1_, 18, 18, fontColor);
         
@@ -151,6 +153,11 @@ void Menu::next() {
   }
 
   this->render();
+ 
+}
+void Menu::setPassKey(uint32_t key) {
+
+  this->passKey = key;
  
 }
 

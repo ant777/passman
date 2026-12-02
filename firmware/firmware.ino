@@ -2,6 +2,7 @@
 #include "BleKeyboard.h"
 #include "esp_system.h"
 #include "esp_mac.h"
+#include <ESPAsyncWebServer.h>
 BleKeyboard bleKeyboard;
 
   //#include "FS.h"
@@ -39,6 +40,8 @@ BleKeyboard bleKeyboard;
 #include <vector>
 #include <cctype> // std::isdigit
 #include <Preferences.h>
+#include <SPIFFS.h>
+#include <WiFi.h>
 
 Preferences preferences;
 int restartCount = 0;
@@ -287,7 +290,23 @@ NoteFile parseNoteFile(String fileContents, bool toCurrent = true) {
 }
 
 
+uint32_t AUTH_PASSKEY = uint32_t(random(1000,9999));
+void setAuthPasskey(uint32_t key) {
+  AUTH_PASSKEY = key;
+  sectionsMenu.setPassKey(key);
+};
+
 bool isBTKeyboardModeActive = false;
+
+uint8_t generatedMac[6];
+
+void generateRandomLocalMac(uint8_t mac[6]) {
+  esp_fill_random(mac, 6);
+  // Устанавливаем бит Locally Administered (бит 1 первого октета = 1)
+  // и сбрасываем бит Multicast (бит 0 первого октета = 0) -> unicast
+  mac[0] = (mac[0] & 0xFC) | 0x02;
+}
+
 void toggleKeyboardMode(bool reenable = false) {
   preferences.begin("passman", false);
   if(!reenable) {
@@ -297,7 +316,15 @@ void toggleKeyboardMode(bool reenable = false) {
   }
   
   if (isBTKeyboardModeActive) {
-    bleKeyboard.begin();
+    
+  generateRandomLocalMac(generatedMac);
+  
+  // Вызываем до инициализации Wi-Fi / BLE
+  esp_err_t err = esp_base_mac_addr_set(generatedMac);
+  if (err != ESP_OK) {
+    Serial.printf("Ошибка установки MAC: %s\n", esp_err_to_name(err));
+  }
+    setAuthPasskey(bleKeyboard.begin());
     bleKeyboard.setBatteryLevel(50);
     bleKeyboard.setDelay(30);
     FastLED.addLeds<APA102, LED_DI_PIN, LED_CI_PIN, BGR>(leds, 1);  // BGR ordering is typical
@@ -1080,6 +1107,51 @@ void loadMetaData() {
   }
 }
 
+const char* ssid = "ESP32_AP";
+const char* password = "password123"; // минимум 8 символов или NULL для открытой сети
+
+//void listDir1(fs::FS &fs, const char * dirname, uint8_t levels) {
+//  Serial.printf("Директория: %s\r\n", dirname);
+//
+//  File root = fs.open(dirname);
+//  if (!root || !root.isDirectory()) {
+//    Serial.println("Не удалось открыть директорию");
+//    return;
+//  }
+//
+//  File file = root.openNextFile();
+//  while (file) {
+//    if (file.isDirectory()) {
+//      Serial.print("  DIR : ");
+//      Keyboard.print(file.name());
+//      if (levels) {
+//        listDir(fs, file.path(), levels - 1); // Рекурсивный обход вложенных папок
+//      }
+//    } else {
+//      Serial.print("  FILE: ");
+//      Keyboard.print(file.name());
+//      Serial.print("\tSIZE: ");
+//      Serial.println(file.size());
+//    }
+//    file = root.openNextFile();
+//  }
+//}
+// Initialize LittleFS
+void initLittleFS() {
+  
+  if (!SPIFFS.begin(true)) {
+    Keyboard.print("error!");
+    return;
+  }
+//    Keyboard.print("ok!");
+//  listDir1(FFat, "/", 1); // 1 — глубина вложенности подпапок
+//  if (!LittleFS.begin()) {
+//    Serial.println("An error has occurred while mounting LittleFS");
+//  }
+//  Serial.println("LittleFS mount192.168.4.1192.168.4.1192.168.4.1192.168.4.1192.168.4.1192.168.4.1192.168.4.1192.168.4.1error!ed successfully");
+}
+// Create AsyncWebServer object on port 80
+AsyncWebServer server(80);
 void setup() {
   Serial.begin(115200);
   randomSeed(analogRead(0));
@@ -1091,8 +1163,32 @@ void setup() {
 
   sectionsMenu.setColor(THEME_FONT_COLOR, THEME_BG_COLOR);
   
+  WiFi.softAP(ssid, password);
+  Serial.print("AP IP: ");
+  Serial.print(WiFi.softAPIP());
+
+  // Web Server Root URL
+//  server.on("/", HTTP_GET, [](AsyncWebServerRequest *request){
+//    request->send(SPIFFS, "/index.html", "text/html");
+//  });
 
 
+//  server.on("/", HTTP_GET, [](AsyncWebServerRequest *request) {
+//    request->send(200, "text/html", "<h1>Привет с ESP32!</h1>");
+//  });
+  // Web Server Root URL
+  server.on("/", HTTP_GET, [](AsyncWebServerRequest *request){
+    request->send(SPIFFS, "/index.html", "text/html");
+  });
+
+  server.onNotFound([](AsyncWebServerRequest *request) {
+    request->send(404, "text/plain", "oops");
+  });
+  server.serveStatic("/", SPIFFS, "/").setDefaultFile("index.html");
+
+  server.begin();
+  
+  initLittleFS();
   preferences.begin("passman", false);
   isBTKeyboardModeActive = preferences.getString("mode", "") == "bt";
   sectionsMenu.setIsBtMode(isBTKeyboardModeActive);

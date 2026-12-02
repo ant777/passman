@@ -18,6 +18,7 @@ class Menu {
     void next();
     void open();
     void back();
+    void setPassKey(uint32_t key);
     int getCurrentInd();
     void setLabels(String labels[4]);
     void setLocale(String locale);
@@ -31,6 +32,7 @@ class Menu {
     String labels[4];
     String locale;
     bool isBtMode;
+    uint32_t passKey;
 };
 
 #endif

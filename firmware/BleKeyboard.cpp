@@ -26,6 +26,7 @@
 #endif
 
 
+// Example passkey - change this for production use
 // Report IDs:
 #define KEYBOARD_ID 0x01
 #define MEDIA_KEYS_ID 0x02
@@ -95,42 +96,48 @@ static const uint8_t _hidReportDescriptor[] = {
   END_COLLECTION(0)                  // END_COLLECTION
 };
 
+//class MySecurityCallbacks : public BLESecurityCallbacks {
+//
+//  // Запрос безопасности от клиента: возвращаем true для подтверждения
+//  bool onSecurityRequest() override {
+//    Serial.println("On Security Request!");
+//    return true; 
+//  }
+//
+//  // Запрос ввода PIN-кода (Passkey)
+//  uint32_t onPassKeyRequest() override {
+//    Serial.println("PassKeyRequest!");
+//    uint32_t passkey = 123451; // Укажите ваш PIN-код (6 цифр)
+//    return passkey;
+//  }
+//
+//  // Уведомление о сгенерированном Passkey (для Numeric Comparison / Display)
+//  void onPassKeyNotify(uint32_t pass_key) override {
+//    Serial.printf("On passkey Notify number: %d\n", pass_key);
+//  }
+//
+//  // Подтверждение PIN-кода (Yes/No)
+//  bool onConfirmPIN(uint32_t pin) override {
+//    Serial.printf("onConfirmPIN! PIN: %d\n", pin);
+//    return true; // Возвращаем true, если PIN совпадает
+//  }
+//};
+
 class MySecurityCallbacks : public BLESecurityCallbacks {
-
-  // Запрос безопасности от клиента: возвращаем true для подтверждения
-  bool onSecurityRequest() override {
-    Serial.println("On Security Request!");
-    return true; 
-  }
-
-  // Запрос ввода PIN-кода (Passkey)
-  uint32_t onPassKeyRequest() override {
-    Serial.println("PassKeyRequest!");
-    uint32_t passkey = 123451; // Укажите ваш PIN-код (6 цифр)
-    return passkey;
-  }
-
-  // Уведомление о сгенерированном Passkey (для Numeric Comparison / Display)
-  void onPassKeyNotify(uint32_t pass_key) override {
-    Serial.printf("On passkey Notify number: %d\n", pass_key);
-  }
-
-  // Подтверждение PIN-кода (Yes/No)
-  bool onConfirmPIN(uint32_t pin) override {
-    Serial.printf("onConfirmPIN! PIN: %d\n", pin);
-    return true; // Возвращаем true, если PIN совпадает
-  }
+  
 };
-
 BleKeyboard::BleKeyboard(std::string deviceName, std::string deviceManufacturer, uint8_t batteryLevel) 
     : hid(0)
     , deviceName(std::string(deviceName).substr(0, 15))
     , deviceManufacturer(std::string(deviceManufacturer).substr(0,15))
     , batteryLevel(batteryLevel) {}
 
-void BleKeyboard::begin(void)
+uint32_t  BleKeyboard::begin(void)
 {
   BLEDevice::init(String(deviceName.c_str()));
+  // Set MTU to 517 to avoid a follow-up read request
+  BLEDevice::setMTU(517);
+
   BLEServer* pServer = BLEDevice::createServer();
   pServer->setCallbacks(this);
 //
@@ -155,22 +162,35 @@ void BleKeyboard::begin(void)
 
   BLESecurity* pSecurity = new BLESecurity();
   pSecurity->setAuthenticationMode(ESP_LE_AUTH_REQ_MITM); //ESP_LE_AUTH_BOND
+  // Set static passkey for authentication
+  uint32_t tmp = pSecurity->setPassKey(false);
+  // Set IO capability to DisplayOnly for MITM authentication
+  pSecurity->setCapability(ESP_IO_CAP_OUT);
+
+  // Enable authorization requirements:
+  // - bonding: true (for persistent storage of the keys)
+  // - MITM: true (enables Man-In-The-Middle protection for password prompts)
+  // - secure connection: true (enables secure connection for encryption)
+  pSecurity->setAuthenticationMode(false, true, true);
+
 
 #endif // USE_NIMBLE
 
   hid->reportMap((uint8_t*)_hidReportDescriptor, sizeof(_hidReportDescriptor));
   hid->startServices();
-
+//
   onStarted(pServer);
-
   advertising = pServer->getAdvertising();
-  advertising->setAppearance(HID_KEYBOARD);
+//  advertising->setAppearance(HID_KEYBOARD);
   advertising->addServiceUUID(hid->hidService()->getUUID());
+  advertising->setMinPreferred(0x06);  // helps with iPhone connections
+  advertising->setMaxPreferred(0x12);
   advertising->setScanResponse(false);
   advertising->start();
-  hid->setBatteryLevel(batteryLevel);
+//  hid->setBatteryLevel(batteryLevel);
 
   ESP_LOGD(LOG_TAG, "Advertising started!");
+  return tmp;
 }
 
 void BleKeyboard::end(void)
