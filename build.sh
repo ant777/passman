@@ -37,6 +37,44 @@ if [ "$1" = "inc" ]; then
 
     echo $NEW_VERSION 
 fi
+if [ "$1" = "re" ]; then
+    # File containing: VERSION="1.2.3"
+    WEB_VERSION=$(sed -n 's/.*version = "\(.*\)".*/\1/p' "$WEB_VERSION_FILE")
+
+    WEB_VERSION_FILE="./web/src/app/config.tsx"
+
+    # 1. Extract current version
+    CURRENT_VERSION=$(sed -n 's/.*version = "\(.*\)".*/\1/p' "$WEB_VERSION_FILE")
+
+    rm -r ./docs/$CURRENT_VERSION/assets
+    cd ./web/
+    npm run build
+    cd ../
+    cp ./docs/$CURRENT_VERSION/index.html ./docs/index.html
+    cp ./docs/$CURRENT_VERSION/registerSW.js ./docs/registerSW.js
+    cp ./docs/$CURRENT_VERSION/sw.js ./docs/sw.js
+    sed -i "s/passman\/\(.*\)\/registerSW\.js/passman\/registerSW\.js/" "./docs/index.html"
+
+    sed -i "s/\/passman\/\(.*\)\/sw\.js/\/passman\/sw\.js/" "./docs/registerSW.js"
+    sed -i "s/scope: '\/passman\/\(.*\)\//scope: '\/passman\//" "./docs/registerSW.js"
+    sed -i "s/\.\/workbox/\.\/$CURRENT_VERSION\/workbox/g" "./docs/sw.js"
+    sed -i "s/\.\.\/res/\.\/res/g" "./docs/sw.js"
+    sed -i "s/assets\//$CURRENT_VERSION\/assets\//g" "./docs/sw.js"
+
+
+    rm -r ./firmware/data/assets
+    cp ./docs/$CURRENT_VERSION/index.html ./firmware/data/index.html
+    cp ./docs/$CURRENT_VERSION/registerSW.js ./firmware/data/registerSW.js
+    cp ./docs/$CURRENT_VERSION/sw.js ./firmware/data/sw.js
+    cp -r ./docs/$CURRENT_VERSION/assets ./firmware/data
+
+    sed -i "s/\/passman\/$CURRENT_VERSION\//\//g" "./firmware/data/index.html"
+    sed -i "s/\/passman\//\//g" "./firmware/data/index.html"
+    sed -i "s/\/res\//\//g" "./firmware/data/index.html"
+    
+
+    echo $CURRENT_VERSION 
+fi
 cd $CWD
 echo "$CWD"
 if [ "$3" = "pack" ] || [ "$1" = "pack" ] ; then
@@ -49,6 +87,7 @@ if [ "$3" = "pack" ] || [ "$1" = "pack" ] ; then
     /home/ant777/snap/arduino/97/.arduino15/packages/esp32/tools/esptool_py/5.3.1/esptool --chip esp32s3 merge-bin -o ../passman/docs/res/firmware/$VERSION_STRING/passman.bin --flash-mode keep --flash-freq keep --flash-size keep 0x0 /home/ant777/prj/arduino/firmware.ino.bootloader.bin 0x8000 /home/ant777/prj/arduino/firmware.ino.partitions.bin 0xe000 /home/ant777/snap/arduino/97/.arduino15/packages/esp32/hardware/esp32/3.3.12/tools/partitions/boot_app0.bin 0x10000 /home/ant777/prj/arduino/firmware.ino.bin
     cd $CWD
     sed -i "s/\',]/\',\\n\'$NEW_VERSION\',]/" "$WEB_VERSION_FILE"
+    cp ../arduino/firmware.spiffs.bin ./docs/res/firmware/$VERSION_STRING/passman.spiffs.bin
     cp ./docs/res/manifest.json ./docs/res/firmware/$VERSION_STRING/manifest.json
 
     sed -i "s/1\.0\.0/$VERSION_STRING/" "./docs/res/firmware/$VERSION_STRING/manifest.json"

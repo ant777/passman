@@ -2,7 +2,7 @@
 #include "BleKeyboard.h"
 #include "esp_system.h"
 #include "esp_mac.h"
-#include <ESPAsyncWebServer.h>
+
 BleKeyboard bleKeyboard;
 
   //#include "FS.h"
@@ -40,8 +40,6 @@ BleKeyboard bleKeyboard;
 #include <vector>
 #include <cctype> // std::isdigit
 #include <Preferences.h>
-#include <SPIFFS.h>
-#include <WiFi.h>
 
 Preferences preferences;
 int restartCount = 0;
@@ -60,7 +58,9 @@ TFT_eSPI tft = TFT_eSPI();
 #define BTN_PIN     0
 OneButton button(BTN_PIN, true);
 USBMSC MSC;
-
+int ledMode = 0; // 0 - off ; 1 - on; 2 - constant blink ;
+int prevTickLedMode = 0;
+int prevLedMode = 0;
 //FILE file;
 //
 //char feedRowParser() {
@@ -314,23 +314,20 @@ void toggleKeyboardMode(bool reenable = false) {
     preferences.putString("mode", isBTKeyboardModeActive ? "bt" : "");
     ESP.restart();
   }
-  
   if (isBTKeyboardModeActive) {
     
-  generateRandomLocalMac(generatedMac);
+    generateRandomLocalMac(generatedMac);
   
-  // Вызываем до инициализации Wi-Fi / BLE
-  esp_err_t err = esp_base_mac_addr_set(generatedMac);
-  if (err != ESP_OK) {
-    Serial.printf("Ошибка установки MAC: %s\n", esp_err_to_name(err));
-  }
+    // Вызываем до инициализации Wi-Fi / BLE
+    esp_err_t err = esp_base_mac_addr_set(generatedMac);
+    if (err != ESP_OK) {
+      Serial.printf("Ошибка установки MAC: %s\n", esp_err_to_name(err));
+    }
     setAuthPasskey(bleKeyboard.begin());
-    bleKeyboard.setBatteryLevel(50);
+    bleKeyboard.setBatteryLevel(100);
     bleKeyboard.setDelay(30);
-    FastLED.addLeds<APA102, LED_DI_PIN, LED_CI_PIN, BGR>(leds, 1);  // BGR ordering is typical
-    FastLED.setBrightness(100);
-    leds[0] = colors[2];
-    FastLED.show();
+    setLEDColorBlue();
+    setLedModeBlink();
   }else
   if (autostartBluetooth) {
         
@@ -345,7 +342,7 @@ void toggleKeyboardMode(bool reenable = false) {
       preferences.end();
 
  
-    setupBLEServer();
+//    setupBLEServer();
   }
 }
 
@@ -904,10 +901,18 @@ void handleDoubleClick() {
     if (getCurrentMenuItem() == MENU_ITEM_NEW) {
       createNewPwd("???", "???", "", "");
     } else if (getCurrentMenuItem() == MENU_ITEM_ENABLE_BT) {
-      if (isBLERunning()) {
-        stopBLEServer();
-      } else {
-        setupBLEServer();
+//      if (isBLERunning()) {
+      if (isWebserverRunning()) {
+        
+//        stopBLEServer();
+        if (!isBTKeyboardModeActive) {
+          stopWebserver();
+        }
+      } else {              
+        if (!isBTKeyboardModeActive) {
+            startWebserver(); 
+        }
+//        setupBLEServer();
       }
     } else if (getCurrentMenuItem() == MENU_ITEM_EDIT) {
       screenType = 2;
@@ -985,7 +990,7 @@ String getCurrentDataString() {
 String getLocale() {
   return locale;
 }
-
+const String LIST_TERMINATION = isConnectedBle() ? "endoflist" : "endoflist\n"; 
 String getCommonDataString(String type, int offset = 0) {
 
   String result = "list\n";
@@ -997,7 +1002,7 @@ String getCommonDataString(String type, int offset = 0) {
       const String fName1 = '/' + String(item.c_str());
       String readValue = readFile(SD_MMC, fName1.c_str());
       if (i == getFilenames(type, true).size() - 1) {
-        postfix += "endoflist";
+        postfix += LIST_TERMINATION;
       }
       if(type == "note") {
         NoteFile res = parseNoteFile(readValue);
@@ -1014,7 +1019,8 @@ String getCommonDataString(String type, int offset = 0) {
     }
   }
   if (0 == getFilenames(type, true).size()) {
-    result += "endoflist";
+    result += LIST_TERMINATION;
+    
   }
   return result;
 }
@@ -1107,9 +1113,6 @@ void loadMetaData() {
   }
 }
 
-const char* ssid = "ESP32_AP";
-const char* password = "password123"; // минимум 8 символов или NULL для открытой сети
-
 //void listDir1(fs::FS &fs, const char * dirname, uint8_t levels) {
 //  Serial.printf("Директория: %s\r\n", dirname);
 //
@@ -1136,22 +1139,9 @@ const char* password = "password123"; // минимум 8 символов ил�
 //    file = root.openNextFile();
 //  }
 //}
-// Initialize LittleFS
-void initLittleFS() {
-  
-  if (!SPIFFS.begin(true)) {
-    Keyboard.print("error!");
-    return;
-  }
-//    Keyboard.print("ok!");
-//  listDir1(FFat, "/", 1); // 1 — глубина вложенности подпапок
-//  if (!LittleFS.begin()) {
-//    Serial.println("An error has occurred while mounting LittleFS");
-//  }
-//  Serial.println("LittleFS mount192.168.4.1192.168.4.1192.168.4.1192.168.4.1192.168.4.1192.168.4.1192.168.4.1192.168.4.1error!ed successfully");
-}
-// Create AsyncWebServer object on port 80
-AsyncWebServer server(80);
+
+const char* wifiAPSSID = "Passman_AP";
+const char* wifiAPPwd = "123123123";
 void setup() {
   Serial.begin(115200);
   randomSeed(analogRead(0));
@@ -1162,33 +1152,6 @@ void setup() {
   tft.fillScreen(THEME_BG_COLOR);
 
   sectionsMenu.setColor(THEME_FONT_COLOR, THEME_BG_COLOR);
-  
-  WiFi.softAP(ssid, password);
-  Serial.print("AP IP: ");
-  Serial.print(WiFi.softAPIP());
-
-  // Web Server Root URL
-//  server.on("/", HTTP_GET, [](AsyncWebServerRequest *request){
-//    request->send(SPIFFS, "/index.html", "text/html");
-//  });
-
-
-//  server.on("/", HTTP_GET, [](AsyncWebServerRequest *request) {
-//    request->send(200, "text/html", "<h1>Привет с ESP32!</h1>");
-//  });
-  // Web Server Root URL
-  server.on("/", HTTP_GET, [](AsyncWebServerRequest *request){
-    request->send(SPIFFS, "/index.html", "text/html");
-  });
-
-  server.onNotFound([](AsyncWebServerRequest *request) {
-    request->send(404, "text/plain", "oops");
-  });
-  server.serveStatic("/", SPIFFS, "/").setDefaultFile("index.html");
-
-  server.begin();
-  
-  initLittleFS();
   preferences.begin("passman", false);
   isBTKeyboardModeActive = preferences.getString("mode", "") == "bt";
   sectionsMenu.setIsBtMode(isBTKeyboardModeActive);
@@ -1196,10 +1159,10 @@ void setup() {
 
   digitalWrite(TFT_LEDA_PIN, 0);
 
-    FastLED.addLeds<APA102, LED_DI_PIN, LED_CI_PIN, BGR>(leds, 1);  // BGR ordering is typical
-    FastLED.setBrightness(100);
-        leds[0] = colors[2];
-
+  FastLED.addLeds<APA102, LED_DI_PIN, LED_CI_PIN, BGR>(leds, 1);  // BGR ordering is typical
+  FastLED.setBrightness(100);
+  leds[0] = colors[2];
+//
   sd_init();
 
   scanDir();
@@ -1209,8 +1172,14 @@ void setup() {
   loadMetaData();
   loadLocale(0);
   sectionsMenu.setLocale(locale);
+  
+  if (!isBTKeyboardModeActive) {
+    if (autostartBluetooth) {
+      startWebserver(); 
+    } 
+  }
   toggleKeyboardMode(true);
-
+//
   String labels[4] = {LABEL_PASSWORDS, LABEL_RECENTS, LABEL_CREDIT_CARDS, LABEL_NOTES};
   sectionsMenu.setLabels(labels);
   sectionsMenu.render();
@@ -1302,6 +1271,112 @@ void enqueueUpdatePwd(String fileName, String nServiceName, String nLogin, Strin
   enqueueUpdate = fileName;
 }
 
+
+
+void processPartUpdateRequest(std::string value) {
+    char *rest = NULL;
+    char contents[1024];
+    strcpy(contents, value.c_str());
+    char* pch = strtok_r(contents, "\n", &rest);
+    String parsedInstruction = String(pch);
+    pch = strtok_r(NULL, "\n", &rest);
+    String parsedType = String(pch);
+    if (parsedType == "note") {
+      pch = strtok_r(NULL, "\n", &rest);
+      String parsedFilename = String(pch);
+      enqueuePartUpdateNote(parsedFilename.c_str(), String(rest));
+    }
+}
+void processDeleteRequest(std::string value) {
+    char contents[512];
+    strcpy(contents, value.c_str());
+    char* pch = strtok(contents, "\n");
+    String parsedInstruction = String(pch);
+    pch = strtok(NULL, "\n");
+    String parsedFilename = String(pch);
+    setEnqueueRemove(parsedFilename);
+    return;
+}
+
+
+void processUpdateSorting(std::string value) {
+    char contents[512];
+    strcpy(contents, value.c_str());
+    char* pch = strtok(contents, "\n");
+    pch = strtok(NULL, "\n");
+    String parsedInstruction = String(pch);
+    pch = strtok(NULL, "\n");
+//              
+    String parsedValue = String(pch);  
+//              contents = "";            
+//              char valueContents[512];
+    strcpy(contents, parsedValue.c_str());
+    char* pch1 = strtok(contents, "=");
+    int parsedTo = std::stoi(pch1);
+    pch1 = strtok(NULL, "=");
+    int parsedFrom = std::stoi(pch1);
+    setEnqueueRename(parsedInstruction, parsedFrom, parsedTo);
+  return;
+}
+void processCreateRequest(std::string value) {
+  char *rest = NULL;
+  char contents[1024];
+  strcpy(contents, value.c_str());
+  char* pch = strtok_r(contents, "\n", &rest);
+  String parsedInstruction = String(pch);
+  pch = strtok_r(NULL, "\n", &rest);
+  String parsedType = String(pch);
+  if (parsedType == "note") {
+    pch = strtok_r(NULL, "\n", &rest);
+    String parsedFilename = String(pch);
+    pch = strtok_r(NULL, "\n", &rest);
+    String parsedTitle = String(pch); 
+    if (parsedInstruction == "create") {
+      enqueueNewNote(parsedTitle, String(rest));
+    }else if (parsedInstruction == "update"){
+      enqueueUpdateNote(parsedFilename, parsedTitle, String(rest));
+    }
+  } else if (parsedType == "card") {
+      pch = strtok_r(NULL, "\n", &rest);
+      String parsedFilename = String(pch);
+      pch = strtok_r(NULL, "\n", &rest);
+      String parsedTitle = String(pch); 
+      pch = strtok_r(NULL, "\n", &rest);
+      String parsedName = String(pch); 
+      pch = strtok_r(NULL, "\n", &rest);
+      String parsedNumber = String(pch); 
+      pch = strtok_r(NULL, "\n", &rest);
+      String parsedExp = String(pch); 
+      pch = strtok_r(NULL, "\n", &rest);
+      String parsedCVC = String(pch); 
+      pch = strtok_r(NULL, "\n", &rest);
+      String parsedPIN = String(pch); 
+      if (parsedInstruction == "create") {
+        enqueueNewCard(parsedTitle, parsedName, parsedNumber, parsedExp, parsedCVC, parsedPIN);
+      }else if (parsedInstruction == "update"){
+        enqueueUpdateCard("/1.card", parsedTitle, parsedName, parsedNumber, parsedExp, parsedCVC, parsedPIN);
+      }
+    
+  } else {
+    
+    pch = strtok_r(NULL, "\n", &rest);
+    String parsedFilename = String(pch);
+    pch = strtok_r(NULL, "\n", &rest);
+    String parsedService = String(pch);
+    pch = strtok_r(NULL, "\n", &rest);
+    String parsedLogin = String(pch);
+    pch = strtok_r(NULL, "\n", &rest);
+    String parsedPwdRule = String(pch);
+    pch = strtok_r(NULL, "\n", &rest);
+    String parsedPwd = String(pch);
+    if (parsedService && parsedInstruction == "create") {
+      enqueueNewPwd(parsedService, parsedLogin, parsedPwdRule, parsedPwd);
+    } else if(parsedService && parsedInstruction == "update"){
+      enqueueUpdatePwd(parsedFilename, parsedService, parsedLogin, parsedPwdRule, parsedPwd);
+    }
+  }
+}
+
 void enqueueNewPwd(String nServiceName, String nLogin, String nPwdRule, String nPwd) {
   newServiceName = nServiceName;
   newLogin = nLogin;
@@ -1350,6 +1425,77 @@ void toggleLed() {
   
 }
 
+
+// Timer variables
+unsigned long lastTime = 0;
+unsigned long timerDelay = 1000;
+
+void setLedModeBlink() {
+  prevLedMode = ledMode;
+  ledMode = 2;
+}
+void setLedModeOn() {
+  prevLedMode = ledMode;
+  ledMode = 1;
+}
+void setLedModeDefault() {
+  ledMode = 0;
+}
+void setLedModeOff() {
+  ledMode = 0;
+}
+void setLedModePrev() {
+  ledMode = prevLedMode;
+  prevLedMode = 0;
+}
+void setLEDColorRed() {
+  leds[0] = colors[0];
+}
+
+void setLEDColorBlue() {
+  leds[0] = colors[2];
+}
+
+void handleLEDTick() {
+  if (ledMode == 0) {
+    if (prevTickLedMode != 0) {
+      prevTickLedMode = 0;
+      FastLED.setBrightness(0);
+      FastLED.show();
+    }
+    return;
+  }
+  if (ledMode == 1) {
+    if (prevTickLedMode != 1) {
+      prevTickLedMode = 1;
+      FastLED.setBrightness(20);
+      FastLED.show();
+    }
+    return;
+  }
+  if (ledMode == 0) {
+    if (prevTickLedMode != 0) {
+      prevTickLedMode = 0;
+      FastLED.setBrightness(0);
+      FastLED.show();
+    }
+    return;
+  }
+  if (isBTKeyboardModeActive && !bleKeyboard.isConnected() ||!isBTKeyboardModeActive && !isConnected()) {
+  
+    if (int(floor(millis()/500)) % 2 == 0) {
+      FastLED.setBrightness(0);
+      FastLED.show();
+    } else {
+      FastLED.setBrightness(100);
+      FastLED.show();
+    }
+  }else{
+    
+      FastLED.setBrightness(100);
+      FastLED.show();
+  }
+}
 void loop() {
   button.tick();
   if (enqueueRemoveCurrent) {
@@ -1364,20 +1510,8 @@ void loop() {
     renderPass();
     updateCurrentStateBle();
   }
-    if (isBTKeyboardModeActive && !bleKeyboard.isConnected() ||!isBTKeyboardModeActive && !isConnected()) {
 
-      if (int(floor(millis()/500)) % 2 == 0) {
-        FastLED.setBrightness(0);
-        FastLED.show();
-      } else {
-        FastLED.setBrightness(100);
-        FastLED.show();
-      }
-    }else{
-      
-        FastLED.setBrightness(100);
-        FastLED.show();
-    }
+  handleLEDTick();
   if (enqueueRenameType != "") {
 
     renameRecurse(enqueueRenameType, enqueueRenameFrom, enqueueRenameTo);
@@ -1397,29 +1531,44 @@ void loop() {
   }
   if (enqueueRequestMeta) {
     enqueueRequestMeta = false;
-    sendMeta();
+    if (isConnectedBle()) {
+     
+      sendMeta();
+    } else {
+      emitDataServerMeta();
+    }
   }
   if (enqueueRequestNote != "") {
     String note = readFile(SD_MMC, enqueueRequestNote.c_str());
     enqueueRequestNote = "";
-    fetchDataNote(note.substring(note.indexOf("\n")+2));
+    if (isConnectedBle()) {
+      fetchDataNote(note.substring(note.indexOf("\n")+2));
+    } else {
+      emitDataServerNote(note.substring(note.indexOf("\n")+1));
+    }
   }
   if (enqueueSendList != "") {
-    fetchData(enqueueSendList);
+    if (isConnectedBle()) {
+     
+      fetchData(enqueueSendList);
+     
+    } else {
+      emitDataServer(enqueueSendList);
+    }
     enqueueSendList = "";
   }
   if (enqueueRemove != "") {
     char fName[120];
     strcpy(fName, enqueueRemove.c_str());
-    if(String(fName).indexOf(".pwd") != -1) {
+    if (String(fName).indexOf(".pwd") != -1) {
       
       filenames.erase(std::remove(filenames.begin(), filenames.end(), std::string(enqueueRemove.substring(1).c_str())), filenames.end());
     }
-    if(String(fName).indexOf(".note") != -1) {
+    if (String(fName).indexOf(".note") != -1) {
       
       notenames.erase(std::remove(notenames.begin(), notenames.end(), std::string(enqueueRemove.substring(1).c_str())), notenames.end());
     }
-    if(String(fName).indexOf(".card") != -1) {
+    if (String(fName).indexOf(".card") != -1) {
       
       cardnames.erase(std::remove(cardnames.begin(), cardnames.end(), std::string(enqueueRemove.substring(1).c_str())), cardnames.end());
     }
@@ -1487,7 +1636,12 @@ void loop() {
   if (enqueuePartUpdateNoteFlag != "" && newContents) {
     addNoteData(SD_MMC, enqueuePartUpdateNoteFlag.c_str(), newContents);
     enqueuePartUpdateNoteFlag = "";
-    reportReady();
+    
+    if (isConnectedBle()) {
+      reportReady();
+    } else {
+      emitReady();
+    }
     newContents = "";
   }
   if (enqueueUpdateNoteFlag != "" && newTitle) {
@@ -1495,7 +1649,12 @@ void loop() {
     strcpy(fName, enqueueUpdateNoteFlag.c_str());
     enqueueUpdateNoteFlag = "";
     updateNoteData(SD_MMC, fName, newTitle, newContents);
-    reportReady();
+
+    if (isConnectedBle()) {
+      reportReady();
+    } else {
+      emitReady();
+    }
     newTitle = "";
     newContents = "";
     
@@ -1526,6 +1685,11 @@ void loop() {
       newPwd = "";
     }
   }
+//  if ((millis() - lastTime) > timerDelay) {
+//    // Send Events to the client with the Sensor Readings Every 10 seconds
+//    events.send("ping",NULL,millis());
+//    lastTime = millis();
+//  }
   delay(5);
 }
 //Wrote 1310752 bytes (758620 compressed) at 0x00010000 in 11.7 seconds (effective 893.1 kbit/s)...

@@ -80,46 +80,58 @@ const unsigned char epd_bitmap_usb_193_svgrepo_com [] PROGMEM = {
   0xff, 0x3f, 0xc0, 0xff, 0x3f, 0xc0
 };
 
+const int ICON_TOP_OFFSET = 10;
 void Menu::render(String label) {
       tft.fillScreen(bgColor);
       tft.setTextFont(1);
       tft.setTextColor(fontColor, fontColor);
-      tft.drawString(FIRMWARE_VERSION, 118, 1); 
+//      tft.drawString(FIRMWARE_VERSION, 118, 1); 
       tft.setTextFont(4);
-      tft.drawString(String(this->passKey), 1, 1); 
-      tft.fillRoundRect(5 + currentInd * 40, 50, 30, 5, 2, TFT_WHITE);
-      drawSVGKey_round(tft, 5, 25, TFT_WHITE);
-      drawSVGRecents(tft, 36, 22);
-      drawSVGCredit_card(tft, 80, 25);
-      drawSVGNotepad_text(tft, 114, 25); 
-      if (this->isBtMode) {
-        tft.drawBitmap(133, 59, epd_bitmap_bluetooth_svgrepo_com__1_, 18, 18, fontColor);
-        
-      }else {
-        
-        tft.drawBitmap(133, 59, epd_bitmap_usb_193_svgrepo_com, 18, 18, fontColor);
-      }
+      tft.fillRoundRect(5 + currentInd * 40, ICON_TOP_OFFSET + 25, 30, 5, 2, TFT_WHITE);
+      drawSVGKey_round(tft, 5, ICON_TOP_OFFSET, TFT_WHITE);
+      drawSVGRecents(tft, 36, ICON_TOP_OFFSET-3);
+      drawSVGCredit_card(tft, 80, ICON_TOP_OFFSET);
+      drawSVGNotepad_text(tft, 114, ICON_TOP_OFFSET); 
+//      if (this->isBtMode) {
+//        tft.drawBitmap(133, 59, epd_bitmap_bluetooth_svgrepo_com__1_, 18, 18, fontColor);
+//        
+//      }else {
+//        
+//        tft.drawBitmap(133, 59, epd_bitmap_usb_193_svgrepo_com, 18, 18, fontColor);
+//      }
 //      drawSVGRecent_svgrepo_com(tft, 0 ,10);
       tft.setTextFont(2);
       tft.setTextColor(fontColor, fontColor);
-      if (this->locale == "ru" && currentInd == 0) {
-        tft.drawBitmap(10, 62, epd_password_ru, 80, 15, fontColor);
-        
-      } else
-      if (locale == "ru" && currentInd == 1) {
-        tft.drawBitmap(10, 62, epd_recents_ru, 80, 15, fontColor);
-        
-      } else
-      if (locale == "ru" && currentInd == 2) {
-        tft.drawBitmap(10, 62, epd_cards_ru, 80, 15, fontColor);
-        
-      } else
-      if (locale == "ru" && currentInd == 3) {
-        tft.drawBitmap(10, 62, epd_notes_ru, 80, 15, fontColor);
-        
+
+      if(wifiAPUrl != "") {
+        tft.setTextFont(2);
+        tft.drawString("Wifi : " + String(wifiAPSSID), 5, 41);
+        tft.drawString("Pwd : " + String(wifiAPPwd), 5, 54);
+        tft.drawString("URL : " + wifiAPUrl, 5, 67);
+      } else if (passKey) {
+        tft.setTextFont(2);
+        tft.drawString("PIN: " + String(this->passKey), 58, 51); 
       } else {
-        tft.drawString(labels[currentInd].c_str(), 10, 62);  
+        if (this->locale == "ru" && currentInd == 0) {
+          tft.drawBitmap(10, 62, epd_password_ru, 80, 15, fontColor);
+          
+        }  else
+        if (locale == "ru" && currentInd == 1) {
+          tft.drawBitmap(10, 62, epd_recents_ru, 80, 15, fontColor);
+          
+        } else
+        if (locale == "ru" && currentInd == 2) {
+          tft.drawBitmap(10, 62, epd_cards_ru, 80, 15, fontColor);
+          
+        } else
+        if (locale == "ru" && currentInd == 3) {
+          tft.drawBitmap(10, 62, epd_notes_ru, 80, 15, fontColor);
+          
+        } else {
+          tft.drawString(labels[currentInd].c_str(), 10, 62);  
+        }
       }
+      
 }
 
 void Menu::setLabels(String labels[4]) {
@@ -155,10 +167,16 @@ void Menu::next() {
   this->render();
  
 }
-void Menu::setPassKey(uint32_t key) {
 
+void Menu::setPassKey(uint32_t key) {
   this->passKey = key;
- 
+}
+
+void Menu::setWifiAPConfig(const char* ssid, const char* pwd, String url) {
+  this->wifiAPSSID = ssid;
+  this->wifiAPPwd = pwd;
+  this->wifiAPUrl = url;
+
 }
 
 void Menu::open() {

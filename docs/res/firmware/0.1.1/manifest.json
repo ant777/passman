@@ -1,6 +1,6 @@
 {
   "name": "PassMan",
-  "version": "1.0.0",
+  "version": "0.1.1",
   "new_install_prompt_erase": true,
   "builds": [
     {
@@ -9,6 +9,10 @@
         {
           "path": "./passman.bin",
           "offset": "0x0"
+        },
+        {
+          "path": "./passman.spiffs.bin",
+          "offset": "0x00670000"
         }
       ]
     }

@@ -19,6 +19,7 @@ class Menu {
     void open();
     void back();
     void setPassKey(uint32_t key);
+    void setWifiAPConfig(const char* ssid, const char* pwd, String url);
     int getCurrentInd();
     void setLabels(String labels[4]);
     void setLocale(String locale);
@@ -33,6 +34,9 @@ class Menu {
     String locale;
     bool isBtMode;
     uint32_t passKey;
+    const char* wifiAPSSID;
+    const char* wifiAPPwd;
+    String wifiAPUrl = "";
 };
 
 #endif

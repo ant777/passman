@@ -17,7 +17,79 @@ export class PassManagerBLE {
     service = null;
     gattServer = {};
 
-    async init (dcCb: Function, listCb: Function, metaCb: Function, noteCb: Function){
+    isLegacyClient() {
+        return location.href.includes('/passman');
+    }
+
+    async init (dcCb: Function, listCb: Function, metaCb: Function){
+        if (this.isLegacyClient()) {
+            return this.initBLE(dcCb, listCb, metaCb);
+        }
+
+        return this.initRaw(dcCb, listCb, metaCb);
+        
+    }
+    async initRaw (dcCb: Function, listCb: Function, metaCb: Function){
+        if (!!window.EventSource) {
+            let noteCbTO, noteBatch = "";
+            var source = new EventSource('/events');
+            let temp = [];
+            
+            source.addEventListener('open', function(e) {
+                console.log("Events Connected");
+            }, false);
+
+            source.addEventListener('error', function(e) {
+                if (e.target.readyState != EventSource.OPEN) {
+                console.log("Events Disconnected");
+                }
+            }, false);
+            
+            source.addEventListener('message', function(e) {
+                console.log("message", e.data);
+            }, false);
+            
+            source.addEventListener('ready', (e)=> {
+                this.readyCb && this.readyCb()
+            }, false);
+            source.addEventListener('meta', (e)=> {
+                const value = e.data;
+                metaCb(value.trim());
+            }, false);
+            source.addEventListener('note', (e) => {
+                const value = e.data;
+                clearTimeout(noteCbTO);
+                noteBatch = value.charAt(0) === "N" ? value.substr(5) : noteBatch + value.substr(5);
+                noteCbTO = setTimeout(() => {
+                    
+                    this.noteCb(noteBatch);
+                    noteBatch = "";
+
+                }, 300)
+            }, false);
+            
+            source.addEventListener('list', (e)=> {
+                console.log("list emitted", e.data);
+
+                const value = e.data;
+                const parsed = value.trim().split('\n');
+                const isFinal =  parsed.slice(1).filter(it => it === 'endoflist').length !== 0;
+                const newItems = parsed.slice(1).filter(it => it !== 'endoflist')
+                .filter(it => !!it.trim()).map(this.parseListItem);
+                temp = [...temp, ...newItems];
+                if (isFinal) {
+                    listCb(temp);
+                    temp=[];
+                }
+            }, false);
+        }
+
+        this.listCb = listCb;
+        this.metaCb = metaCb;
+        return true;
+
+    }
+    async initBLE (dcCb: Function, listCb: Function, metaCb: Function){
         try {
             var deviceOptions = {
                 optionalServices: [SERVICE_UUID, CHARACTERISTIC_UUID, 0xfe95, 0x1f10],
@@ -49,8 +121,7 @@ export class PassManagerBLE {
                 // catchAdvertisement(device);
             this.bluetoothDevice.addEventListener('gattserverdisconnected', dcCb);
                 // addLog("Connecting to: " + bluetoothDevice.name);
-            await this.connect(listCb, metaCb, noteCb);
-              console.warn(device);
+            await this.connect(listCb, metaCb);
             return device;
         } catch(e) {
             this.handleError(e)
@@ -58,13 +129,12 @@ export class PassManagerBLE {
     }
 
 
-     handleCharacteristicChange(event){
+    handleCharacteristicChange(event){
         const newValueReceived = new TextDecoder().decode(event.target.value);
         console.warn("Characteristic value changed: ", newValueReceived);
         // retrievedValue.innerHTML = newValueReceived;
         // timestampContainer.innerHTML = getDateTime();
     }
-
     parseListItem(rawItem: string): PasswordEntry|NoteEntry {
         const splitted = rawItem.split('||');
         const lengthRange = (splitted[4] || '').split('-');
@@ -96,6 +166,17 @@ export class PassManagerBLE {
     }
 
     async connect(listCb, metaCb, noteCb) {
+        if (this.isLegacyClient()) {
+            return this.connectBLE(listCb, metaCb);
+        }else {
+            return this.connectRaw(listCb, metaCb);
+
+        }
+
+    }
+    async connectRaw(listCb, metaCb) {
+    }
+    async connectBLE(listCb, metaCb) {
 
         try {
             const server = await this.bluetoothDevice.gatt.connect()
@@ -180,34 +261,28 @@ export class PassManagerBLE {
         }
     }
 
-    async submitUpdate(pwdData: PasswordEntry) {
-        setTimeout(async () => {
 
-            
-            const characteristic = await this.service.getCharacteristic(CHARACTERISTIC_UUID);
-            
-            console.log("Found the LED characteristic: ", characteristic.uuid);
+    buildSubmitUpdatePayload(pwdData: PasswordEntry, chunkCb: Function) {
 
             let data;
             if(pwdData.type == 'note') {
                 this.rest = pwdData.contents;
                 const chunk = this.rest.substr(0,100);
                 this.rest = this.rest.substr(100);
-                data =  new TextEncoder().encode('update\n' +pwdData.type + '\n' + pwdData.id + '\n' + pwdData.title + '\n' + chunk);
-                        console.warn('update\n' +pwdData.type + '\n' + pwdData.id + '\n' + pwdData.title + '\n' + chunk)
+                data = 'update\n' +pwdData.type + '\n' + pwdData.id + '\n' + pwdData.title + '\n' + chunk;
                 this.readyCb = () => {
                     if (this.rest) {
                         const chunk = this.rest.substr(0,100);
                         this.rest = this.rest.substr(100);
                         const data =  new TextEncoder().encode('partupdate\n' +pwdData.type + '\n' + pwdData.id + '\n' + chunk);
-                        characteristic.writeValueWithoutResponse(data);
+                        chunkCb && chunkCb(data);
 
                     } else {
                         this.readyCb = null;
                     }
                 }
             }else if(pwdData.type == 'card') {
-                data =  new TextEncoder().encode('update\n' +pwdData.type + '\n' + pwdData.id + '\n' + pwdData.title + '\n' + pwdData.name + '\n' + pwdData.number + '\n' + pwdData.exp + '\n' + pwdData.cvc + '\n' + pwdData.pin);
+                data =  'update\n' +pwdData.type + '\n' + pwdData.id + '\n' + pwdData.title + '\n' + pwdData.name + '\n' + pwdData.number + '\n' + pwdData.exp + '\n' + pwdData.cvc + '\n' + pwdData.pin;
             }else {
 
                 let rule = pwdData.ruleWhitelist || 'rnd1';
@@ -218,37 +293,127 @@ export class PassManagerBLE {
                     }
                     rule += '||'+ pwdData.ruleLimitsMin +'-'+ pwdData.ruleLimitsMax;
                 }
-                data = new TextEncoder().encode('update\n' +pwdData.type + '\n' + pwdData.id + '\n' + pwdData.service + '\n' + pwdData.username + '\n' + rule + (pwdData.password ? '\n' + pwdData.password : ''));
+                data = 'update\n' +pwdData.type + '\n' + pwdData.id + '\n' + pwdData.service + '\n' + pwdData.username + '\n' + rule + (pwdData.password ? '\n' + pwdData.password : '');
             }
-                characteristic.writeValueWithoutResponse(data);
-        }, 1000);
+            return data;
+    }
+    async submitUpdate(pwdData: PasswordEntry) {
+        
+        if (this.isLegacyClient()) {
+            return this.submitUpdateBLE(pwdData);
+        }
+        return this.submitUpdateRaw(pwdData);
+    }
+    async submitUpdateRaw(pwdData: PasswordEntry) {
+
+        const postResponse = await fetch('/update', {
+            method: "POST",
+            body: this.buildSubmitUpdatePayload(pwdData, async (chunk) => {
+                await fetch('/partupdate', {
+                    method: "POST",
+                    body: chunk,
+                    // …
+                });
+            }),
+            // …
+        });
+        console.warn(postResponse);
+    }
+    async submitUpdateBLE(pwdData: PasswordEntry) {
+        setTimeout(async () => {
+
+            
+            const characteristic = await this.service.getCharacteristic(CHARACTERISTIC_UUID);
+            
+            console.log("Found the LED characteristic: ", characteristic.uuid);
+
+            let data = this.buildSubmitUpdatePayload(pwdData, (data) => {
+                characteristic.writeValueWithoutResponse(data)
+            });
+                characteristic.writeValueWithoutResponse(new TextEncoder().encode(data));
+        }, 300);
     }
 
 
     async requestMeta() {
+        if (this.isLegacyClient()) {
+            return this.requestMetaBLE();
+        }
+        return this.requestMetaRaw();
+    }
+    async requestMetaBLE() {
         const data = new TextEncoder().encode('requestmeta');
         this.characteristic.writeValueWithoutResponse(data);
 
     }
+    async requestMetaRaw() {
+        const listResponse = await fetch('/meta');
+        console.warn(listResponse);
+    }
 
     async requestList(type) {
+
+        if (this.isLegacyClient()) {
+            return this.requestListBLE(type);
+        }
+        return this.requestListRaw(type);
+    }
+    async requestListRaw(type) {
+        const listResponse = await fetch('/list?type=' + type);
+        console.warn(listResponse);
+
+
+    }
+    async requestListBLE(type) {
         const data = new TextEncoder().encode('requestlist_'+type);
         console.warn(type)
         this.characteristic.writeValueWithoutResponse(data);
     }
+
     async requestNote(id) {
+        if (this.isLegacyClient()) {
+            return this.requestNoteBLE(id);
+        }
+        return this.requestNoteRaw(id);
+    }
+    async requestNoteBLE(id) {
         const data = new TextEncoder().encode('requestnote_'+id);
         this.characteristic.writeValueWithoutResponse(data);
     }
+    async requestNoteRaw(id) {
+        const listResponse = await fetch('/note?id='+id.substr(1));
+    }
+
     async submitMeta(dataStr) {
         setTimeout(() => {
 
+            if (this.isLegacyClient()) {
+                return this.submitMetaBLE(dataStr);
+            }
+            return this.submitMetaRaw(dataStr);
+        }, 300)
+    }
+    async submitMetaBLE(dataStr) {
             const data = new TextEncoder().encode('updatemeta\n'+dataStr);
             this.characteristic.writeValueWithoutResponse(data);
-
-        }, 1000)
     }
+    async submitMetaRaw(dataStr) {
+        
+        const postResponse = await fetch('/meta', {
+            method: "POST",
+            body: 'updatemeta\n'+dataStr,
+            // …
+        });
+        console.warn(postResponse);
+    }
+
     async submitSorting(dataStr) {
+        if (this.isLegacyClient()) {
+            return this.submitSortingBLE(dataStr);
+        }
+        return this.submitSortingRaw(dataStr);
+    }
+    async submitSortingBLE(dataStr) {
         console.warn(dataStr);
         setTimeout(() => {
 
@@ -257,10 +422,23 @@ export class PassManagerBLE {
 
         }, 1000)
     }
+    async submitSortingRaw(dataStr) {
+        console.warn(dataStr);
+        const postResponse = await fetch('/sort', {
+            method: "POST",
+            body: 'updatesorting\n'+dataStr.replace('=', ':'),
+            // …
+        });
+        console.warn(postResponse);
+    }
+
     async submit(pwdData: PasswordEntry) {
-        const characteristic = await this.service.getCharacteristic(CHARACTERISTIC_UUID);
-        
-        console.log("Found the LED characteristic: ", characteristic.uuid, pwdData  );
+        if (this.isLegacyClient()) {
+            return this.submitBLE(pwdData);
+        }
+        return this.submitRaw(pwdData);
+    }
+    buildSubmitPayload(pwdData: PasswordEntry) {
         let rule = pwdData.ruleWhitelist || 'rnd1';
         if (pwdData.ruleLimitsMin || pwdData.ruleLimitsMax) {
             if(!pwdData.ruleLimitsMin || !pwdData.ruleLimitsMax) {
@@ -271,23 +449,50 @@ export class PassManagerBLE {
         }
         let data;
         if(pwdData.type == 'note') {
-            data =  new TextEncoder().encode('create\n' +pwdData.type + '\n' + 'new\n' + pwdData.title + '\n' + pwdData.contents);
-            console.warn('create\n' +pwdData.type + '\n' + 'new\n' + pwdData.title + '\n' + pwdData.contents);
+            data = 'create\n' +pwdData.type + '\n' + 'new\n' + pwdData.title + '\n' + pwdData.contents;
         }else if(pwdData.type == 'card') {
-            data =  new TextEncoder().encode('create\n' +pwdData.type + '\n' + 'new\n' + pwdData.title + '\n' + pwdData.name + '\n' + pwdData.number + '\n' + pwdData.exp + '\n' + pwdData.cvc + '\n' + pwdData.pin);
+            data = 'create\n' +pwdData.type + '\n' + 'new\n' + pwdData.title + '\n' + pwdData.name + '\n' + pwdData.number + '\n' + pwdData.exp + '\n' + pwdData.cvc + '\n' + pwdData.pin;
         }else {
 
-            data = new TextEncoder().encode('create\n' +pwdData.type + '\n' + 'new\n' + pwdData.service + '\n' + pwdData.username + '\n' + rule + '\n' + pwdData.password);
-        
+            data = 'create\n' +pwdData.type + '\n' + 'new\n' + pwdData.service + '\n' + pwdData.username + '\n' + rule + '\n' + pwdData.password;
         }
-        characteristic.writeValueWithoutResponse(data);
+        return data;
+    }
+    async submitRaw(pwdData: PasswordEntry) {
+        const postResponse = await fetch('/create', {
+            method: "POST",
+            body: this.buildSubmitPayload(pwdData),
+            // …
+        });
+        console.warn(postResponse);
+    }
+    async submitBLE(pwdData: PasswordEntry) {
+        const characteristic = await this.service.getCharacteristic(CHARACTERISTIC_UUID);
+        
+        console.log("Found the LED characteristic: ", characteristic.uuid, pwdData  );
+        const data = this.buildSubmitPayload(pwdData);
+        characteristic.writeValueWithoutResponse(new TextEncoder().encode(data));
 
     }
 
     async deleteItem(id: string) {
-            const data = new TextEncoder().encode('remove\n' + id);
-            console.warn('remove\n' + id)
-            this.characteristic.writeValueWithoutResponse(data);
+        if (this.isLegacyClient()) {
+            return this.deleteItemBLE(id);
+        }
+        return this.deleteItemRaw(id);
+    }
+    async deleteItemBLE(id: string) {
+        const data = new TextEncoder().encode('remove\n' + id);
+        console.warn('remove\n' + id)
+        this.characteristic.writeValueWithoutResponse(data);
+        
+    }
+    async deleteItemRaw(id: string) {
+        const postResponse = await fetch('/item?id='+id.substring(1), {
+            method: "DELETE",
+            // …
+        });
+        console.warn(postResponse);
         
     }
 

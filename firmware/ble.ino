@@ -31,6 +31,9 @@ class MyServerCallbacks: public BLEServerCallbacks {
 bool isConnected() {
   return deviceConnected;
 };
+bool isConnectedBle() {
+  return deviceConnected;
+};
 
 void allowConnection() {
   deviceAllowed = true;
@@ -44,7 +47,7 @@ void allowConnection() {
 void fetchData(String type) {
   String dataStr;
   int offset = 0;
-  while (dataStr.indexOf("\nendoflist") == -1) {
+  while (dataStr.indexOf("\n"+LIST_TERMINATION) == -1) {
 
     dataStr = getCommonDataString(type, offset);
     offset += 1;
@@ -119,13 +122,7 @@ class MyCharacteristicCallbacks : public BLECharacteristicCallbacks {
             return;
           }
           if (value.find("remove") == 0) {
-              char contents[512];
-              strcpy(contents, value.c_str());
-              char* pch = strtok(contents, "\n");
-              String parsedInstruction = String(pch);
-              pch = strtok(NULL, "\n");
-              String parsedFilename = String(pch);
-              setEnqueueRemove(parsedFilename);
+            processDeleteRequest(value);
             return;
           }
           if (value.find("updatemeta") == 0) {
@@ -135,96 +132,14 @@ class MyCharacteristicCallbacks : public BLECharacteristicCallbacks {
             return;
           }
           if (value.find("updatesorting") == 0) {
-              char contents[512];
-              strcpy(contents, value.c_str());
-              char* pch = strtok(contents, "\n");
-              pch = strtok(NULL, "\n");
-              String parsedInstruction = String(pch);
-              pch = strtok(NULL, "\n");
-//              
-              String parsedValue = String(pch);  
-//              contents = "";            
-//              char valueContents[512];
-              strcpy(contents, parsedValue.c_str());
-              char* pch1 = strtok(contents, "=");
-              int parsedTo = std::stoi(pch1);
-              pch1 = strtok(NULL, "=");
-              int parsedFrom = std::stoi(pch1);
-              setEnqueueRename(parsedInstruction, parsedFrom, parsedTo);
+            processUpdateSorting(value);
             return;
           }
           if (value.find("partupdate") == 0) {
-            char *rest = NULL;
-            char contents[1024];
-            strcpy(contents, value.c_str());
-            char* pch = strtok_r(contents, "\n", &rest);
-            String parsedInstruction = String(pch);
-            pch = strtok_r(NULL, "\n", &rest);
-            String parsedType = String(pch);
-            if (parsedType == "note") {
-              pch = strtok_r(NULL, "\n", &rest);
-              String parsedFilename = String(pch);
-              enqueuePartUpdateNote(parsedFilename.c_str(), String(rest));
-            }
+            processPartUpdateRequest(value);
           }
           if (value.find("create") == 0 || value.find("update") == 0) {
-            
-            char *rest = NULL;
-            char contents[1024];
-            strcpy(contents, value.c_str());
-            char* pch = strtok_r(contents, "\n", &rest);
-            String parsedInstruction = String(pch);
-            pch = strtok_r(NULL, "\n", &rest);
-            String parsedType = String(pch);
-            if (parsedType == "note") {
-              pch = strtok_r(NULL, "\n", &rest);
-              String parsedFilename = String(pch);
-              pch = strtok_r(NULL, "\n", &rest);
-              String parsedTitle = String(pch); 
-              if (parsedInstruction == "create") {
-                enqueueNewNote(parsedTitle, String(rest));
-              }else if (parsedInstruction == "update"){
-                enqueueUpdateNote(parsedFilename, parsedTitle, String(rest));
-              }
-            } else if (parsedType == "card") {
-                pch = strtok_r(NULL, "\n", &rest);
-                String parsedFilename = String(pch);
-                pch = strtok_r(NULL, "\n", &rest);
-                String parsedTitle = String(pch); 
-                pch = strtok_r(NULL, "\n", &rest);
-                String parsedName = String(pch); 
-                pch = strtok_r(NULL, "\n", &rest);
-                String parsedNumber = String(pch); 
-                pch = strtok_r(NULL, "\n", &rest);
-                String parsedExp = String(pch); 
-                pch = strtok_r(NULL, "\n", &rest);
-                String parsedCVC = String(pch); 
-                pch = strtok_r(NULL, "\n", &rest);
-                String parsedPIN = String(pch); 
-                if (parsedInstruction == "create") {
-                  enqueueNewCard(parsedTitle, parsedName, parsedNumber, parsedExp, parsedCVC, parsedPIN);
-                }else if (parsedInstruction == "update"){
-                  enqueueUpdateCard("/1.card", parsedTitle, parsedName, parsedNumber, parsedExp, parsedCVC, parsedPIN);
-                }
-              
-            } else {
-              
-              pch = strtok_r(NULL, "\n", &rest);
-              String parsedFilename = String(pch);
-              pch = strtok_r(NULL, "\n", &rest);
-              String parsedService = String(pch);
-              pch = strtok_r(NULL, "\n", &rest);
-              String parsedLogin = String(pch);
-              pch = strtok_r(NULL, "\n", &rest);
-              String parsedPwdRule = String(pch);
-              pch = strtok_r(NULL, "\n", &rest);
-              String parsedPwd = String(pch);
-              if (parsedService && parsedInstruction == "create") {
-                enqueueNewPwd(parsedService, parsedLogin, parsedPwdRule, parsedPwd);
-              } else if(parsedService && parsedInstruction == "update"){
-                enqueueUpdatePwd(parsedFilename, parsedService, parsedLogin, parsedPwdRule, parsedPwd);
-              }
-            }
+            processCreateRequest(value);
           }
         }
     }

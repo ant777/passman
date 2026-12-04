@@ -63,6 +63,26 @@ function PasswordManager() {
       // return crypto.randomUUID();
   }
   useEffect(() => {
+    if (!passManagerBLE.isLegacyClient()) {
+      passManagerBLE.init(() => {
+        setConnected(false);
+        location.reload();
+        setDialogVisible('');
+      }, (entries: PasswordEntry[]) => {
+        setEntries(entries)
+      }, (meta) => {
+        setDialogVisible(meta)
+      })
+      .then((device) =>{
+        if (device) {
+          setConnected(true);
+          passManagerBLE.requestList(selected)
+        }
+      });
+    }
+  }, []);
+
+  useEffect(() => {
     if (editEntry) setShowForm(true);
   }, [editEntry]);
 
@@ -102,8 +122,8 @@ function PasswordManager() {
   };
 
 passManagerBLE.noteCb = useCallback((note) => {
-  console.warn(note)
-    setEditEntry({...editEntry, contents: editEntry.contents + note})
+  console.warn(note);
+    setEditEntry({...editEntry, contents:  note});
   }, [editEntry]) ;
 
   const handleCancelEdit = () => {
