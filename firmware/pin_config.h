@@ -4,7 +4,7 @@
 
 #define LED_DI_PIN     40
 #define LED_CI_PIN     39
-
+ // TODO comment for other rev
 #define TFT_CS_PIN     4
 #define TFT_SDA_PIN    3
 #define TFT_SCL_PIN    5

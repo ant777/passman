@@ -500,7 +500,7 @@ void renderPass() {
     return;
   }
 
-  digitalWrite(TFT_LEDA_PIN, 0);
+  digitalWrite(TFT_LEDA_PIN, 0); // TODO comment for other rev
   tft.setTextFont(2);
   tft.setTextColor(TFT_GREEN, TFT_BLACK);
   const String msg = "TEsT";
@@ -1238,7 +1238,7 @@ void setup() {
   sectionsMenu.setIsBtMode(isBTKeyboardModeActive);
   preferences.end();
 
-  digitalWrite(TFT_LEDA_PIN, 0);
+  digitalWrite(TFT_LEDA_PIN, 0); // TODO comment for other rev
   LED.init();
   //
 
