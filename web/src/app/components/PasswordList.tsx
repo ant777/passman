@@ -6,7 +6,7 @@ import {
   Pencil,
   Eye,
   EyeOff,
-  Check,
+  Check,QrCode
 } from "lucide-react";
 import { NoteEntry } from "../App";
 
@@ -207,6 +207,42 @@ export function PasswordList({ entries, onEdit, onDelete, onSort, type = "pwd" }
     setDeleteConfirm(null);
     setDeleteDoubleConfirm(null);
   };
+  const scanBarcode = async () => {
+    
+    if (!('BarcodeDetector' in globalThis)) {
+      window.resultEl.textContent = 'BarcodeDetector is not supported in this browser.';
+      return;
+    }
+
+    const supportedFormats = await BarcodeDetector.getSupportedFormats();
+    const detector = new BarcodeDetector({ formats: supportedFormats });
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } },
+      audio: false,
+    });
+
+    window.video.srcObject = stream;
+    await window.video.play();
+
+    async function scanFrame() {
+      if (window.video.readyState === window.video.HAVE_ENOUGH_DATA) {
+        try {
+          const barcodes = await detector.detect(window.video);
+          if (barcodes.length > 0) {
+            window.resultEl.textContent = barcodes
+              .map((b) => `${b.format}: ${b.rawValue}`)
+              .join('\n');
+          }
+        } catch (err) {
+          console.error('Detection error:', err);
+        }
+      }
+      requestAnimationFrame(scanFrame);
+    }
+
+    requestAnimationFrame(scanFrame);
+  };
 
   useEffect(() => {
     setSortedEntries(entries);
@@ -235,6 +271,9 @@ export function PasswordList({ entries, onEdit, onDelete, onSort, type = "pwd" }
         border: "1px solid var(--pm-border)",
       }}
     >
+      <video id="camera" autoplay playsinline></video>
+<pre id="result"></pre>
+
       <div className={`grid grid-cols-[1fr_1fr_0.5fr_auto] grid-cols-[1fr_1fr_auto] grid-cols-[1fr_1fr_1fr_0.5fr_0.5fr_0.5fr_auto]`}></div>
       {/* Header */}
       <div
@@ -395,6 +434,16 @@ export function PasswordList({ entries, onEdit, onDelete, onSort, type = "pwd" }
                     >
                       <Trash2 size={14} />
                     </button>
+                    <button
+                      onClick={() => scanBarcode()}
+                      className="transition-colors p-1.5 rounded hover:text-red-400"
+                      style={{ color: "var(--pm-text-dim)" }}
+                      title="Delete"
+                    >
+                      <QrCode size={14} />
+                    </button>
+
+                    
                   </>
                 )}
               </div>

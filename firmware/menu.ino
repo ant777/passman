@@ -151,9 +151,3 @@ void switchMenuItem() {
     tft.drawString(nppPrev + menuItems[prevMenuItem], 0, 2 + prevMenuItem * bh);
   }
 }
-
-
-bool confirmationGranted() {
-  return false;
-//  return currentConfirmationItem == 0;
-}

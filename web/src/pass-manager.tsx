@@ -384,6 +384,29 @@ export class PassManagerBLE {
         const listResponse = await fetch('/note?id='+id.substr(1));
     }
 
+    async submitTime() {
+        setTimeout(() => {
+
+            if (this.isLegacyClient()) {
+                return this.submitTimeBLE();
+            }
+            return this.submitTimeRaw();
+        }, 300)
+    }
+    async submitTimeBLE() {
+            const data = new TextEncoder().encode('synctime_'+Date.now());
+            this.characteristic.writeValueWithoutResponse(data);
+    }
+    async submitTimeRaw() {
+
+        const postResponse = await fetch('/synctime', {
+            method: "POST",
+            body: ''+Date.now(),
+            // …
+        });
+        console.warn(postResponse);
+    }
+
     async submitMeta(dataStr) {
         setTimeout(() => {
 

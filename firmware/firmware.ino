@@ -9,6 +9,8 @@
 #include "Render.h"
 #include "AsyncQueue.h"
 #include "Led.h"
+#include "ext_totp.h"
+#include "ext_rtc.h"
 BleKeyboard bleKeyboard;
 
 //#include "FS.h"
@@ -848,7 +850,7 @@ void handleDoubleClick() {
       String suggestedNewPassword = generateRandomString(currentPwdRule);
       Render.confirmation(tft, theme, suggestedNewPassword, "gen");
     }
-    if (confirmationGranted()) {
+    if (Render.getCurrentItem() == "Yes") {
       if (enqueuePwdGenerate) {
 //        String newVal = generateRandomString(currentPwdRule);
         String fileName = getCurrentFileName();
@@ -1236,11 +1238,19 @@ void setup() {
   preferences.begin("passman", false);
   isBTKeyboardModeActive = preferences.getString("mode", "") == "bt";
   sectionsMenu.setIsBtMode(isBTKeyboardModeActive);
+  String cachedTs = preferences.getString("ts", "");
+  String formattedTime = ExtRTC.init(cachedTs);
+//  Keyboard.print(formattedTime);
+  
+  DateTime now = ExtRTC.now();
+
+  Keyboard.print(String(now.hour()) + " : " + String(now.minute()));
   preferences.end();
 
   digitalWrite(TFT_LEDA_PIN, 0); // TODO comment for other rev
   LED.init();
   //
+  
 
   bool pwdStringSizeAlignRequired = false;
   if (Config.getMaxPwdStringSize() != Config.getDefaultMaxPwdStringSize()) {
@@ -1264,6 +1274,7 @@ void setup() {
       startWebserver();
     }
   }
+  
   toggleKeyboardMode(true);
   //
   String labels[4] = {LABEL_PASSWORDS, LABEL_RECENTS, LABEL_CREDIT_CARDS, LABEL_NOTES};
@@ -1335,6 +1346,12 @@ void processUpdateSorting(std::string value) {
   int parsedFrom = std::stoi(pch1);
   asyncQueue.submitRename(parsedInstruction, parsedFrom, parsedTo);
   return;
+}
+void processSyncTime(String ts) {
+  preferences.begin("passman");
+  preferences.putString("ts", ts);
+  preferences.end();
+  
 }
 void processCreateRequest(std::string value) {
   char *rest = NULL;

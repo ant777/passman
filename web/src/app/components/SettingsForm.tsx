@@ -75,6 +75,28 @@ export function SettingsForm({ onSave, meta, onCancelEdit }: SettingsFormProps) 
         titleB: splitted[11],
       };
     }
+
+    if (false) {
+      console.log("Barcode Detector is not supported by this browser.");
+    } else {
+      console.log("Barcode Detector supported!");
+
+      // create new detector
+      const barcodeDetector = new BarcodeDetector({
+        // formats: ["code_39", "codabar", "ean_13"],
+      })
+      .detect(window.testImg)
+      .then((barcodes) => {
+        barcodes.forEach((barcode) => {
+          window.testImg.insertAdjacentHTML('afteend', barcode)
+        });
+        
+      })
+      .catch((err) => {
+        console.log(err);
+      });;
+    }
+
     acc[key] = value;
     return acc;
   }, {});
@@ -126,6 +148,7 @@ export function SettingsForm({ onSave, meta, onCancelEdit }: SettingsFormProps) 
         // border: "1px solid var(--pm-border)",
       }}
     >
+      <img src="/qr.png" id="testImg" alt="" />
       <div
         className="rounded-lg pr-2 text-sm"
         style={{
@@ -214,6 +237,18 @@ export function SettingsForm({ onSave, meta, onCancelEdit }: SettingsFormProps) 
           }
         
         {  tab === 'feat' && <>
+        <div><button
+          onClick={() => {
+            handleSubmit('time')
+          }}
+          className="disabled:opacity-40 disabled:cursor-not-allowed px-6 py-2.5 rounded-md transition-colors flex items-center gap-2"
+          style={{
+            backgroundColor: "var(--pm-accent)",
+            color: "var(--pm-accent-text)",
+          }}
+        >
+          Sync Time
+        </button></div>
 <div
               className="flex flex-col items-start gap-2 cursor-pointer select-none  mb-6">
                 Max password string length (incl. password service and login length) TBD

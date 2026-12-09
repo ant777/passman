@@ -47,18 +47,6 @@ To get the most level of security and data-leak protection it is advised to use 
 4. Select the file from this repo located in `firmware/passman-x.x.x.ino` and click Program and wait until flash is burned
 5. Click Reset Device
 
-## Burning usb stick with Arduino IDE
-1. Get a T-dongle S3 (ESP32S3) stick (more details at [https://github.com/Xinyuan-LilyGO/T-Dongle-S3/blob/main/docs/en/t-dongle-s3/REAMDE.MD])
-2. Open firmware/firmware.ino in Arduino IDE 
-3. Install dependencies more details at [https://github.com/Xinyuan-LilyGO/T-Dongle-S3/blob/main/docs/en/t-dongle-s3/REAMDE.MD#arduino-ide-quick-start]
-    a. TFT_eSPI at version 2.4.78 https://github.com/Bodmer/TFT_eSPI
-    b. OneButton at version 2.0.2 https://github.com/mathertel/OneButton
-    c. FastLED at version 3.5.0 https://github.com/FastLED/FastLED
-3. Adjust Arduino IDE as per image below ![Arduino burner config](firmware-burner-arduino-config.png "Arduino config")
-4. Insert stick while holding the button pressed
-5. Upload firmware.ino to the stick
-6. Unplug the stick and plug it again (without holding button) again to start using device normally
-
 ## Managing passwords
 1. Connect a stick with uploaded firmare to any usb socket
 2. Long press button to show menu

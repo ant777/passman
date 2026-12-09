@@ -105,7 +105,7 @@ void RenderClass::listNextItem(TFT_eSPI &tft, Theme &theme) {
   bx = 0;
   by = listTopOffset;
   int nextIndex = itemCurrentIndex + 1;
-  if(nextIndex > itemCount-1) {
+  if (nextIndex > itemCount-1 || String("") == renderedList[nextIndex]) {
     nextIndex = 0;
   }
   tft.fillRect(0, listTopOffset + itemCurrentIndex*bh, 500, bh, theme.bgColor);
@@ -181,10 +181,11 @@ void RenderClass::empty(TFT_eSPI &tft, Theme &theme) {
 
 void RenderClass::confirmation(TFT_eSPI &tft, Theme &theme, String text, String type) {
   itemCurrentIndex = 1;
-  if(type == "gen"){
+  String list[5] = {"Yes", "No", "", "", ""};
+  if (type == "gen"){
     itemCurrentIndex = 0;
+    String list[5] = {"Yes", "overwrite", "retry", "", ""};
   }
-  String list[5] = {"Yes", "overwrite", "retry", "", ""};
   this->list(tft, theme, list, itemCurrentIndex , 0, true, 30);
 //  tft.fillScreen(theme.bgColor);
   tft.setTextFont(4);

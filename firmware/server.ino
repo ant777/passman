@@ -149,6 +149,24 @@ void startWebserver(){
         asyncQueue.updateMeta(String(contents));
     }
   });
+  server.on("/synctime", HTTP_POST, 
+  [](AsyncWebServerRequest *request) {
+    request->send(200, "text/html", "ok");
+  },NULL,
+  [](AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) {
+    static String bodyBuffer;
+    if (index == 0) {
+      bodyBuffer = "";
+    }
+    for (size_t i = 0; i < len; i++) {
+      bodyBuffer += (char)data[i];
+    }
+    if (index + len == total) {
+        char contents[512];
+        strcpy(contents, bodyBuffer.c_str());
+        processSyncTime(String(contents));
+    }
+  });
 
   
   server.on("/create", HTTP_POST, 

@@ -18,3 +18,7 @@
 #define SD_MMC_D3_PIN  18
 #define SD_MMC_CLK_PIN 12
 #define SD_MMC_CMD_PIN 16
+
+
+#define QWIIC_I2C_SDA 43
+#define QWIIC_I2C_SCL 44

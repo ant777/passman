@@ -116,6 +116,11 @@ class MyCharacteristicCallbacks : public BLECharacteristicCallbacks {
             pCharacteristic->notify();
             return;
           }
+          if (value.find("synctime_") == 0) {
+            processSyncTime(String(value.c_str()).substring(9));
+       
+            return;
+          }
           if (value.find("remove_") == 0) {
             if(value == ("remove_" + getCurrentDataString()).c_str()) {
               asyncQueue.deleteCurrent();
@@ -177,7 +182,7 @@ void setupBLEServer() {
 }
 
 void stopBLEServer() {
-    BLEDevice::stopAdvertising();
+    BLEDevice::stopAdvertising();2026-12-09T14:14:20.513Z14 : 14
     BLEDevice::deinit();
     LED.setOff();
     pService->stop();

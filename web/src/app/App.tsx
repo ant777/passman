@@ -168,6 +168,10 @@ passManagerBLE.noteCb = useCallback((note) => {
       style={{ backgroundColor: "var(--pm-bg-page)", color: "var(--pm-text)" }} >
             <DialogTitle>Settings</DialogTitle>
             <SettingsForm onSave={(data) => {
+              if(data === 'time') {
+                passManagerBLE.submitTime();
+                return;
+              }
               passManagerBLE.submitMeta(data);
             }} meta={dialogVisible}></SettingsForm>
           </DialogContent>
