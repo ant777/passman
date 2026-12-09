@@ -1,4 +1,4 @@
-export const version = "0.1.1";
+export const version = "0.1.2";
 
 export const maintainableVersions = [
 "0.0.10",

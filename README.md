@@ -29,7 +29,7 @@ To start using this tool it is required to obtain:
 3. Dump all - stick will print all passwords and partially hidden servicenames and logins stored on the card (can be used to created printed backups) 
 
 ## Advanced security considerations
-To get the most level of security and data-leak protection it is advised to use a passman native client app and enable sandbox env for it (by prohibiting any network connectivity using operating system firewall). This way it is possible to prevent any possible security pitfalls (e.g. malicious browser extensions) 
+To get the most level of security and data-leak protection it is advised to use a sandboxed offline device and launch an editor webinterace through wifi access point 
 
 
 ## Upload firmaware using the website

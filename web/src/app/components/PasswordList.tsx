@@ -210,7 +210,7 @@ export function PasswordList({ entries, onEdit, onDelete, onSort, type = "pwd" }
   const scanBarcode = async () => {
     
     if (!('BarcodeDetector' in globalThis)) {
-      window.resultEl.textContent = 'BarcodeDetector is not supported in this browser.';
+      window.result.textContent = 'BarcodeDetector is not supported in this browser.';
       return;
     }
 
@@ -222,15 +222,15 @@ export function PasswordList({ entries, onEdit, onDelete, onSort, type = "pwd" }
       audio: false,
     });
 
-    window.video.srcObject = stream;
-    await window.video.play();
+    window.camera.srcObject = stream;
+    await window.camera.play();
 
     async function scanFrame() {
-      if (window.video.readyState === window.video.HAVE_ENOUGH_DATA) {
+      if (window.camera.readyState === window.camera.HAVE_ENOUGH_DATA) {
         try {
-          const barcodes = await detector.detect(window.video);
+          const barcodes = await detector.detect(window.camera);
           if (barcodes.length > 0) {
-            window.resultEl.textContent = barcodes
+            window.result.textContent = barcodes
               .map((b) => `${b.format}: ${b.rawValue}`)
               .join('\n');
           }
@@ -438,7 +438,7 @@ export function PasswordList({ entries, onEdit, onDelete, onSort, type = "pwd" }
                       onClick={() => scanBarcode()}
                       className="transition-colors p-1.5 rounded hover:text-red-400"
                       style={{ color: "var(--pm-text-dim)" }}
-                      title="Delete"
+                      title="2fa"
                     >
                       <QrCode size={14} />
                     </button>
