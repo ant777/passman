@@ -211,7 +211,7 @@ export function PasswordList({ entries, onEdit, onDelete, onSort, type = "pwd" }
     
     if (!('BarcodeDetector' in globalThis)) {
       window.result.textContent = 'BarcodeDetector is not supported in this browser.';
-      return;
+      // return;
     }
 
     const supportedFormats = await BarcodeDetector.getSupportedFormats();
