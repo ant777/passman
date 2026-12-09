@@ -1,4 +1,5 @@
 #include "general_config.h"
+#include "Config.h"
 
 String lowercaseLetters = "abcdefghijklmnopqrstuvwxyz";
 String uppercaseLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -6,7 +7,7 @@ String numbers = "0123456789";
 String symbols = "_-@.!$&?";
 
 String getPossibleString(String pwdRule) {
-  char contents[MAX_STRING_SIZE];
+  char contents[Config.getMaxPwdStringSize()];
   strcpy(contents, pwdRule.c_str());
   String parsedPwdRule = String(strtok(contents, "||"));
   
@@ -40,7 +41,7 @@ unsigned int getPasswordLength(String pwdRule) {
   int minL = 10;
   int maxL = 16;
   
-  char contents[MAX_STRING_SIZE];
+  char contents[Config.getMaxPwdStringSize()];
   strcpy(contents, pwdRule.c_str());
   strtok(contents, "||");
   char * pch = strtok (NULL, "||");

@@ -2,12 +2,17 @@
 #include "BleKeyboard.h"
 #include "esp_system.h"
 #include "esp_mac.h"
-
+#include "SD_MMC.h"
+#include "Type.h"
+#include "Config.h"
+#include "Parser.h"
+#include "Render.h"
+#include "AsyncQueue.h"
+#include "Led.h"
 BleKeyboard bleKeyboard;
 
-  //#include "FS.h"
+//#include "FS.h"
 //#include "SPI.h"
-#include "SD_MMC.h"
 
 //#include "driver/sdmmc_host.h"
 //#include "driver/sdspi_host.h"
@@ -21,9 +26,8 @@ BleKeyboard bleKeyboard;
 #include "USBHIDKeyboard.h"
 
 //#include "ff.h" // FatFs include file
-#include "TFT_eSPI.h" 
+#include "TFT_eSPI.h"
 #include "OneButton.h" // https://github.com/mathertel/OneButton
-#include <FastLED.h>  
 
 
 #include "menu_config.h"
@@ -44,8 +48,6 @@ BleKeyboard bleKeyboard;
 Preferences preferences;
 int restartCount = 0;
 
-CRGB leds[1];
-CRGB colors[5] = {CRGB::Red, CRGB::Green, CRGB::Blue, CRGB::Black, CRGB::Cyan};
 
 
 #define MOUNT_POINT "/sdcard"
@@ -58,9 +60,6 @@ TFT_eSPI tft = TFT_eSPI();
 #define BTN_PIN     0
 OneButton button(BTN_PIN, true);
 USBMSC MSC;
-int ledMode = 0; // 0 - off ; 1 - on; 2 - constant blink ;
-int prevTickLedMode = 0;
-int prevLedMode = 0;
 //FILE file;
 //
 //char feedRowParser() {
@@ -79,14 +78,15 @@ String currentPrevPwd;
 
 
 
-  
+
 uint16_t THEME_BG_COLOR = THEME_DARK_BG_COLOR;
 uint16_t THEME_HIGHLIGHT_COLOR = THEME_DARK_HIGHLIGHT_COLOR;
 uint16_t THEME_FONT_COLOR = THEME_DARK_FONT_COLOR;
 uint16_t THEME_TITLE_COLOR = THEME_DARK_TITLE_COLOR;
- 
-const String LOCALIZED[1][6] = {
-  {"Yes", "No", "Passwords", "Credit Cards", "Notes", "Recent"}
+Theme theme;
+
+const String LOCALIZED[1][7] = {
+  {"Yes", "No", "Passwords", "Credit Cards", "Notes", "Recent", "Re-try"}
 };
 
 String LABEL_YES = "";
@@ -95,8 +95,10 @@ String LABEL_PASSWORDS = "";
 String LABEL_CREDIT_CARDS = "";
 String LABEL_NOTES = "";
 String LABEL_RECENTS = "";
+String LABEL_RETRY = "";
 
 Menu sectionsMenu(tft);
+AsyncQueue asyncQueue;
 void loadLocale(int localeInd = 0) {
   LABEL_YES = LOCALIZED[localeInd][0];
   LABEL_NO = LOCALIZED[localeInd][1];
@@ -104,10 +106,11 @@ void loadLocale(int localeInd = 0) {
   LABEL_CREDIT_CARDS = LOCALIZED[localeInd][3];
   LABEL_NOTES = LOCALIZED[localeInd][4];
   LABEL_RECENTS = LOCALIZED[localeInd][5];
+  LABEL_RETRY = LOCALIZED[localeInd][6];
 }
 
-int prevScreenType = 0; 
-int screenType = -1; // -1 - icons menu, 0 - passwords, 1 - main menu, 2 - edit menu, 3 - edit screen input, 4 - ble confirmation
+int prevScreenType = 0;
+int screenType = -1; // -1 - icons menu, 0 - passwords, 1 - main menu, 2 - edit menu, 3 - edit screen input, 4 - ble confirmation, 5 - pwd history list
 
 //USBCDC USBSerial;
 // use this option for OSX.
@@ -138,28 +141,28 @@ bool showRecents = false;
 
 std::vector<std::string> getFilenames(String specificType = "", bool forceType = false) {
   int type = fileType;
-  if(showRecents && !forceType) {
-        // Open NVS namespace "my-app" in read-write mode (false)
-        preferences.begin("passman", false);
-      
-        // Read the stored value for "counter", default to 0 if not yet set
-        String str = preferences.getString("recents", "");
-        char contents[1024];
-        strcpy(contents, str.c_str());
-        char* token = strtok (contents, ",");
-        std::vector<std::string> recentnames;
-        while (token != NULL) {
-            recentnames.push_back(std::string(token)); 
-            token = strtok(NULL, ","); 
-        }
-        preferences.end();
+  if (showRecents && !forceType) {
+    // Open NVS namespace "my-app" in read-write mode (false)
+    preferences.begin("passman", false);
+
+    // Read the stored value for "counter", default to 0 if not yet set
+    String str = preferences.getString("recents", "");
+    char contents[1024];
+    strcpy(contents, str.c_str());
+    char* token = strtok (contents, ",");
+    std::vector<std::string> recentnames;
+    while (token != NULL) {
+      recentnames.push_back(std::string(token));
+      token = strtok(NULL, ",");
+    }
+    preferences.end();
     return recentnames;
   }
-  if(specificType == "pwd") {
+  if (specificType == "pwd") {
     type = FILE_TYPE_PWD;
-  } else if(specificType == "note") {
+  } else if (specificType == "note") {
     type = FILE_TYPE_NOTE;
-  } else if(specificType == "card") {
+  } else if (specificType == "card") {
     type = FILE_TYPE_CARD;
   }
 
@@ -175,7 +178,7 @@ struct FileInfo {
   char name[20]; // Buffer for the file name
   // Add other fields you want to sort by, e.g.,
   // unsigned long size;
-  // time_t modifiedTime; 
+  // time_t modifiedTime;
 };
 FileInfo fileList[MAX_FILES]; // Array to hold file info
 
@@ -184,6 +187,8 @@ int fileCount = 0;
 bool autopressEnter = false;
 bool connectionConfirmation = true;
 bool autostartBluetooth = false;
+String bleSecurityParam = "default";
+bool autostartWifi = false;
 bool passListEnabled = false;
 bool passListVisible = true;
 bool passListActive = false;
@@ -194,37 +199,8 @@ String locale = "en";
 bool hasUpdatesService = false;
 bool hasUpdatesLogin = false;
 bool hasUpdatesPwdRule = false;
-unsigned long  enqueueAllowConnection = 0;
 
 
-
-String newName = "";
-String newNumber = "";
-String newExp = "";
-String newCVC = "";
-String newPIN = "";
-bool enqueueCreateCard = false;
-String newTitle = "";
-String newContents = "";
-String newServiceName = "";
-String newLogin = "";
-String newPwdRule = "";
-String newPwd = "";
-String enqueueRemove = "";
-bool enqueueRemoveCurrent = false;
-bool enqueueCreate = false;
-String enqueueUpdate = "";
-String enqueueUpdateCardFlag = "";
-bool enqueueCreateNote = false;
-String enqueueUpdateNoteFlag = "";
-String enqueuePartUpdateNoteFlag = "";
-String enqueueUpdateMeta = "";
-bool enqueueRequestMeta = false;
-String enqueueSendList = "";
-String enqueueRequestNote = "";
-String enqueueRenameType = "";
-int enqueueRenameFrom = -1;
-int enqueueRenameTo = -1;
 
 bool isDemo = false;
 
@@ -233,64 +209,9 @@ File getRoot() {
 }
 
 
-struct NoteFile {
-    String title;
-    std::string contents;
-};
-struct CardFile {
-    String title;
-    String name;
-    String number;
-    String exp;
-    String cvc;
-    String pin;
-};
 
 
-CardFile parseCardFile(String fileContents, bool toCurrent = true) {
-    char contents[4096];
-    strcpy(contents, fileContents.c_str());
-    char* pch = strtok(contents, "\n");
-    String parsedTitle = String(pch);
-    pch = strtok(NULL, "\n");
-    String parsedName = String(pch);
-    pch = strtok(NULL, "\n");
-    String parsedNumber = String(pch);
-    pch = strtok(NULL, "\n");
-    String parsedExp = String(pch);
-    pch = strtok(NULL, "\n");
-    String parsedCVC = String(pch);
-    pch = strtok(NULL, "\n");
-    String parsedPIN = String(pch);
-    CardFile res;
-    res.title = parsedTitle; 
-    res.name = parsedName; 
-    res.number = parsedNumber; 
-    res.exp = parsedExp; 
-    res.cvc = parsedCVC; 
-    res.pin = parsedPIN; 
-    if (toCurrent) {
-      currentPwd = parsedNumber;
-    }
-    return res;
-  
-}
-NoteFile parseNoteFile(String fileContents, bool toCurrent = true) {
-    String title = fileContents.substring(0, fileContents.indexOf('\n'));
-    String contents = fileContents.substring(fileContents.indexOf('\n') + 1);
-    if (toCurrent) {
-      currentService = title;
-      currentLogin = contents;
-      currentPwd = contents;
-    }
-    NoteFile res;
-    res.title = title; 
-    res.contents = std::string(contents.c_str());
-    return res;
-}
-
-
-uint32_t AUTH_PASSKEY = uint32_t(random(1000,9999));
+uint32_t AUTH_PASSKEY = uint32_t(random(1000, 9999));
 void setAuthPasskey(uint32_t key) {
   AUTH_PASSKEY = key;
   sectionsMenu.setPassKey(key);
@@ -302,183 +223,152 @@ uint8_t generatedMac[6];
 
 void generateRandomLocalMac(uint8_t mac[6]) {
   esp_fill_random(mac, 6);
-  // Устанавливаем бит Locally Administered (бит 1 первого октета = 1)
-  // и сбрасываем бит Multicast (бит 0 первого октета = 0) -> unicast
   mac[0] = (mac[0] & 0xFC) | 0x02;
 }
 
 void toggleKeyboardMode(bool reenable = false) {
   preferences.begin("passman", false);
-  if(!reenable) {
+  if (!reenable) {
     isBTKeyboardModeActive = !isBTKeyboardModeActive;
     preferences.putString("mode", isBTKeyboardModeActive ? "bt" : "");
     ESP.restart();
   }
   if (isBTKeyboardModeActive) {
-    
+
     generateRandomLocalMac(generatedMac);
-  
-    // Вызываем до инициализации Wi-Fi / BLE
     esp_err_t err = esp_base_mac_addr_set(generatedMac);
     if (err != ESP_OK) {
-      Serial.printf("Ошибка установки MAC: %s\n", esp_err_to_name(err));
+      Serial.printf("Error setting MAC: %s\n", esp_err_to_name(err));
     }
-    setAuthPasskey(bleKeyboard.begin());
+    setAuthPasskey(bleKeyboard.begin(bleSecurityParam));
     bleKeyboard.setBatteryLevel(100);
     bleKeyboard.setDelay(30);
-    setLEDColorBlue();
-    setLedModeBlink();
-  }else
-  if (autostartBluetooth) {
-        
-        // Define your custom MAC address (ensure bit 0 of the first byte is NOT 1)
-        uint8_t new_mac[6];
-        esp_base_mac_addr_get(new_mac); 
-        new_mac[5] = new_mac[5] + 1;
-        // Set the base MAC address (affects both Wi-Fi and Bluetooth)
-        esp_base_mac_addr_set(new_mac); 
-    
-  
-      preferences.end();
+    LED.setBlue();
+    LED.setBlinking();
+  } else if (autostartBluetooth) {
 
- 
-//    setupBLEServer();
+    setupBLEServer();
+  } else if (autostartWifi) {
+
+    // Define your custom MAC address (ensure bit 0 of the first byte is NOT 1)
+    uint8_t new_mac[6];
+    esp_base_mac_addr_get(new_mac);
+    new_mac[5] = new_mac[5] + 1;
+    // Set the base MAC address (affects both Wi-Fi and Bluetooth)
+    esp_base_mac_addr_set(new_mac);
+
+
+    preferences.end();
+
+
+    //    setupBLEServer();
   }
 }
 
+bool enableFirstLetterCapsQuirk = false;
 void keyboardPrint(String val) {
   if (isBTKeyboardModeActive) {
     for (unsigned int i = 0; i < val.length(); i++) {
       bleKeyboard.write(val[i]);
-      delay(15); 
+      delay(15);
     }
   } else {
+    if (enableFirstLetterCapsQuirk) {
+      Keyboard.print("_");
+    }
     Keyboard.print(val);
+
+    if (enableFirstLetterCapsQuirk) {
+      Keyboard.write(KEY_HOME);
+      Keyboard.write(KEY_DELETE);
+      Keyboard.write(KEY_END);
+    }
   }
 }
 
-void parsePwdFile(String fileContents, bool toCurrent = true) {
-//    FILE *f = fopen(filename, "a");
-    char contents[4096];
-    strcpy(contents, fileContents.c_str());
-    char* pch = strtok(contents, "\n");
-    String parsedService = String(pch);
-    pch = strtok(NULL, "\n");
-    String parsedLogin = String(pch);
-    pch = strtok(NULL, "\n");
-    String parsedPwdRule = String(pch);
-    char *last_token = NULL;
-    char *prev_token = NULL;
-
-    // Loop through all tokens, keeping track of the last one found
-    while (pch != NULL) {
-        prev_token = last_token;
-        last_token = pch;        // Save the current token
-        pch = strtok(NULL, "\n"); // Get the next token
-    }
-    String parsedPwd = String(last_token);
-    String parsedPrevPwd = String(prev_token);
-    parsedPwd.trim();
-    parsedPrevPwd.trim();
-    parsedPwdRule.trim();
-    parsedService.trim();
-    parsedLogin.trim();
-    if (toCurrent) {
-      currentService = parsedService;
-      currentLogin = parsedLogin;
-      currentPwdRule = parsedPwdRule;
-      currentPrevPwd = parsedPrevPwd;
-      currentPwd = parsedPwd;
-    }
-    parsedResult[0] = parsedService;
-    parsedResult[1] = parsedLogin;
-    parsedResult[2] = parsedPwdRule;
-    parsedResult[3] = parsedPwd;
-}
-
 String getCurrentFileName() {
-   return '/' + String(getFilenames()[currentInd].c_str());
+  return '/' + String(getFilenames()[currentInd].c_str());
 }
 
 bool compareNat(const std::string& a, const std::string& b)
 {
-    if (a.empty())
-        return true;
-    if (b.empty())
-        return false;
-    if (std::isdigit(a[0]) && !std::isdigit(b[0]))
-        return true;
-    if (!std::isdigit(a[0]) && std::isdigit(b[0]))
-        return false;
-    if (!std::isdigit(a[0]) && !std::isdigit(b[0]))
-    {
-        if (std::toupper(a[0]) == std::toupper(b[0]))
-            return compareNat(a.substr(1), b.substr(1));
-        return (std::toupper(a[0]) < std::toupper(b[0]));
-    }
+  if (a.empty())
+    return true;
+  if (b.empty())
+    return false;
+  if (std::isdigit(a[0]) && !std::isdigit(b[0]))
+    return true;
+  if (!std::isdigit(a[0]) && std::isdigit(b[0]))
+    return false;
+  if (!std::isdigit(a[0]) && !std::isdigit(b[0]))
+  {
+    if (std::toupper(a[0]) == std::toupper(b[0]))
+      return compareNat(a.substr(1), b.substr(1));
+    return (std::toupper(a[0]) < std::toupper(b[0]));
+  }
 
-    // Both strings begin with digit --> parse both numbers
-    std::istringstream issa(a);
-    std::istringstream issb(b);
-    int ia, ib;
-    issa >> ia;
-    issb >> ib;
-    if (ia != ib)
-        return ia < ib;
+  // Both strings begin with digit --> parse both numbers
+  std::istringstream issa(a);
+  std::istringstream issb(b);
+  int ia, ib;
+  issa >> ia;
+  issb >> ib;
+  if (ia != ib)
+    return ia < ib;
 
-    // Numbers are the same --> remove numbers and recurse
-    std::string anew, bnew;
-    std::getline(issa, anew);
-    std::getline(issb, bnew);
-    return (compareNat(anew, bnew));
+  // Numbers are the same --> remove numbers and recurse
+  std::string anew, bnew;
+  std::getline(issa, anew);
+  std::getline(issb, bnew);
+  return (compareNat(anew, bnew));
 }
 
 void read_file_to_array(fs::FS &fs) {
-    
-    // --- 1. Mount the file system (SPIFFS example) ---
-    // Make sure you have initialized SPIFFS somewhere in your app_main or setup function
-    // For ESP-IDF setup, refer to the official documentation or tutorials.
 
-    const char *filename = "/sdcard/file.txt";
+  // --- 1. Mount the file system (SPIFFS example) ---
+  // Make sure you have initialized SPIFFS somewhere in your app_main or setup function
+  // For ESP-IDF setup, refer to the official documentation or tutorials.
 
-    
-//    File file = fs.open("/file.txt");
-    // --- 2. Open the file for reading ---
-    FILE *f = fopen(filename, "r");
-    if (f == NULL) {
-        ESP_LOGE("TAG", "Failed to open file for reading");
-        return;
+  const char *filename = "/sdcard/file.txt";
+
+
+  //    File file = fs.open("/file.txt");
+  // --- 2. Open the file for reading ---
+  FILE *f = fopen(filename, "r");
+  if (f == NULL) {
+    ESP_LOGE("TAG", "Failed to open file for reading");
+    return;
+  }
+
+  // --- 3. Read lines using fgets in a loop ---
+  // fgets reads an entire line up to (n-1) characters or a newline character,
+  // storing the result (including the newline) and appending a null terminator.
+  while (fgets(lines_array[line_count], MAX_LINE_LENGTH, f) != NULL) {
+    // Optional: Remove the trailing newline character '\n' for cleaner strings.
+    size_t len = strlen(lines_array[line_count]);
+    Serial.println(lines_array[line_count]);
+    if (len > 0 && lines_array[line_count][len - 1] == '\n') {
+      lines_array[line_count][len - 1] = '\0';
     }
 
-    // --- 3. Read lines using fgets in a loop ---
-    // fgets reads an entire line up to (n-1) characters or a newline character,
-    // storing the result (including the newline) and appending a null terminator.
-    while (fgets(lines_array[line_count], MAX_LINE_LENGTH, f) != NULL) {
-        // Optional: Remove the trailing newline character '\n' for cleaner strings.
-        size_t len = strlen(lines_array[line_count]);
-      Serial.println(lines_array[line_count]);
-        if (len > 0 && lines_array[line_count][len - 1] == '\n') {
-            lines_array[line_count][len - 1] = '\0';
-        }
+    line_count++;
 
-        line_count++;
-        
-        // Stop if we reach the maximum number of lines our array can hold
-        if (line_count >= MAX_LINES) {
-            ESP_LOGW("TAG", "Reached max lines limit. Stopping read.");
-            break;
-        }
+    // Stop if we reach the maximum number of lines our array can hold
+    if (line_count >= MAX_LINES) {
+      ESP_LOGW("TAG", "Reached max lines limit. Stopping read.");
+      break;
     }
+  }
 
-    // --- 4. Close the file ---
-    fclose(f);
-    Serial.printf("File read successfully. Total lines: %d", line_count);
+  // --- 4. Close the file ---
+  fclose(f);
+  Serial.printf("File read successfully. Total lines: %d", line_count);
 
-    // --- 5. Access the data stored in the array (for demonstration) ---
-    for (int i = 0; i < line_count; i++) {
-//      Serial.println("========");
-//        Serial.printf("Line %d: %s", i + 1, lines_array[i]);
-    }
+  // --- 5. Access the data stored in the array (for demonstration) ---
+  for (int i = 0; i < line_count; i++) {
+    //      Serial.println("========");
+    //        Serial.printf("Line %d: %s", i + 1, lines_array[i]);
+  }
 }
 
 void dump() {
@@ -486,7 +376,7 @@ void dump() {
 
 
 
-void scanDir() {
+void scanDir(bool runPwdStringSizeAlign = false) {
   File root = SD_MMC.open("/");// Read all filenames into the vector
   while (true) {
     File entry = root.openNextFile();
@@ -494,21 +384,25 @@ void scanDir() {
       break; // No more files
     }
     String fileName = (String)entry.name();
-    if(fileName.indexOf(".pwd") != -1){
-     
+    if (fileName.indexOf(".pwd") != -1) {
+
+      filenames.push_back(std::string(entry.name()));
+      entry.close();
+      entry.flush();
+      if (runPwdStringSizeAlign) {
+          updatePwdData(SD_MMC, ("/"+fileName).c_str(), true);
+      }
+
+    } else if (fileName.indexOf(".card") != -1) {
+
       // Convert File entry name (char*) to std::string and add to vector
-      filenames.push_back(std::string(entry.name())); 
-     
-    }else if(fileName.indexOf(".card") != -1){
-     
+      cardnames.push_back(std::string(entry.name()));
+
+    } else if (fileName.indexOf(".note") != -1) {
+
       // Convert File entry name (char*) to std::string and add to vector
-      cardnames.push_back(std::string(entry.name())); 
-     
-    }else if(fileName.indexOf(".note") != -1){
-     
-      // Convert File entry name (char*) to std::string and add to vector
-      notenames.push_back(std::string(entry.name())); 
-     
+      notenames.push_back(std::string(entry.name()));
+
     }
     entry.close();
   }
@@ -526,6 +420,22 @@ void sortFiles() {
 
 const int PASS_LIST_SIZE = 5;
 String passList[PASS_LIST_SIZE];
+
+void setPwdToResult(PwdFile pwdFile, bool toCurrent = true) {
+
+  if (toCurrent) {
+    currentService = pwdFile.service;
+    currentLogin = pwdFile.login;
+    currentPwdRule = pwdFile.pwdRule;
+    currentPrevPwd = pwdFile.prevPwd;
+    currentPwd = pwdFile.pwd;
+  }
+  parsedResult[0] = pwdFile.service;
+  parsedResult[1] = pwdFile.login;
+  parsedResult[2] = pwdFile.pwdRule;
+  parsedResult[3] = pwdFile.pwd;
+}
+
 void getPassList(String (&arr)[PASS_LIST_SIZE]) {
   const int maxInd = getFilenames().size() - 1 > currentInd + PASS_LIST_SIZE ? currentInd + PASS_LIST_SIZE : getFilenames().size() - 1;
   int roundedCurrentInd = currentInd - currentInd % PASS_LIST_SIZE;
@@ -536,26 +446,28 @@ void getPassList(String (&arr)[PASS_LIST_SIZE]) {
     } else {
       std::string item = getFilenames()[roundedCurrentInd + i];
       String fName1 = '/' + String(item.c_str());
-//      String sortIndKey = String(";")+ String(roundedCurrentInd + i+1)+String("=");
-//      String sortNameKey = String("=")+ String(fName1.substring(1,fName1.indexOf(".")))+String(";");
-      
-//      if (fileType == 0){
-//        if (sortingPwdConf.indexOf(sortNameKey) != -1) {
-//          sortExtra += 1;
-//          continue;
-//        }
-//        if (sortingPwdConf.indexOf(sortIndKey) != -1) {
-//          int startInd = sortingPwdConf.indexOf(sortIndKey);
-//          String overridden = sortingPwdConf.substring(startInd + sortIndKey.length(), sortingPwdConf.indexOf(";", startInd + sortIndKey.length()));
+      //      String sortIndKey = String(";")+ String(roundedCurrentInd + i+1)+String("=");
+      //      String sortNameKey = String("=")+ String(fName1.substring(1,fName1.indexOf(".")))+String(";");
 
-//          fName1 = '/' + String(overridden.c_str())+".pwd";
-//      
-//        }
-//      }
+      //      if (fileType == 0){
+      //        if (sortingPwdConf.indexOf(sortNameKey) != -1) {
+      //          sortExtra += 1;
+      //          continue;
+      //        }
+      //        if (sortingPwdConf.indexOf(sortIndKey) != -1) {
+      //          int startInd = sortingPwdConf.indexOf(sortIndKey);
+      //          String overridden = sortingPwdConf.substring(startInd + sortIndKey.length(), sortingPwdConf.indexOf(";", startInd + sortIndKey.length()));
+
+      //          fName1 = '/' + String(overridden.c_str())+".pwd";
+      //
+      //        }
+      //      }
       String readValue = readFile(SD_MMC, fName1.c_str());
-      if(fileType == 0) {
-        
-        parsePwdFile(readValue);
+      if (fileType == 0) {
+
+        PwdFile pwdFile = Parser.pwd(readValue);
+        setPwdToResult(pwdFile);
+
         arr[i] = parsedResult[0] + " " + parsedResult[1];
       } else if (fileType == 2) {
         String title = readValue.substring(0, readValue.indexOf('\n'));
@@ -570,34 +482,28 @@ void getPassList(String (&arr)[PASS_LIST_SIZE]) {
 }
 
 void renderPass() {
-  //  
+  //
   //  tft.init();
   //  tft.setRotation(1);
   tft.fillScreen(THEME_BG_COLOR);
   static int16_t bx, by; static uint16_t bw, bh;
   size_t flength = getFilenames().size();
   if (flength < 1) {
-    
-    tft.setTextDatum(TL_DATUM);
-    tft.setTextColor(THEME_HIGHLIGHT_COLOR, THEME_BG_COLOR);
-    bw = tft.textWidth("Empty");
-    bh = tft.fontHeight();
-      bx = (tft.width()  - (int)bw) / 2;
-      by = (tft.height()  - (int)bh) / 2;
-    tft.drawString("Empty", bx, by);
+    Render.empty(tft, theme);
     return;
   }
   if (passListEnabled && passListVisible) {
-//    static_cast<int>(float_result);
-     getPassList(passList);
-     renderPassList(passList, passListActive == false ? -1 : currentInd % PASS_LIST_SIZE, currentInd - currentInd % PASS_LIST_SIZE);
-     return;
+    //    static_cast<int>(float_result);
+    getPassList(passList);
+    Render.list(tft, theme, passList, passListActive == false ? -1 : currentInd % PASS_LIST_SIZE, currentInd - currentInd % PASS_LIST_SIZE);
+    //     renderPassList(passList, passListActive == false ? -1 : currentInd % PASS_LIST_SIZE, currentInd - currentInd % PASS_LIST_SIZE);
+    return;
   }
-  
+
   digitalWrite(TFT_LEDA_PIN, 0);
   tft.setTextFont(2);
   tft.setTextColor(TFT_GREEN, TFT_BLACK);
-  const String msg = "TEsT"; 
+  const String msg = "TEsT";
   static bool big = true;
   static uint16_t color = THEME_FONT_COLOR;
   tft.setTextDatum(MC_DATUM);
@@ -610,7 +516,7 @@ void renderPass() {
   String fileName = getCurrentFileName();
   const char* fName = fileName.c_str();
   String readValue = readFile(SD_MMC, fName);
-//    String readValue = readNextFile(root);
+  //    String readValue = readNextFile(root);
 
   if (readValue == "!" && currentInd != 0) {
     currentInd = 0;
@@ -631,7 +537,7 @@ void renderPass() {
     by = 2;
     tft.setTextDatum(TL_DATUM);
     tft.drawString(pch, bx, by);
-  
+
     pch = strtok(NULL, ",");
     tft.setTextFont(4);
     tft.setTextColor(THEME_TITLE_COLOR, THEME_BG_COLOR);
@@ -649,7 +555,7 @@ void renderPass() {
     tft.setTextColor(THEME_FONT_COLOR, THEME_BG_COLOR);
     bw = tft.textWidth(pch);
     bh = tft.fontHeight();
-    //  bx = (tft.width() - (int)bw) / 2;       
+    //  bx = (tft.width() - (int)bw) / 2;
     bx = 0;
     by = (tft.height() - (int)bh - 2);
     tft.setTextDatum(TL_DATUM);
@@ -657,11 +563,12 @@ void renderPass() {
 
   } else {
 
-//  updatePwd(SD_MMC, fName, String("rnd2"), MENU_ITEM_EDIT_PWD_RULES);
-//  
-//  addPwd(SD_MMC, fName, String("test"));
-  
-    parsePwdFile(readValue);
+    //  updatePwd(SD_MMC, fName, String("rnd2"), MENU_ITEM_EDIT_PWD_RULES);
+    //
+    //  addPwd(SD_MMC, fName, String("test"));
+
+    PwdFile pwdFile = Parser.pwd(readValue);
+    setPwdToResult(pwdFile);
     tft.setTextDatum(TL_DATUM);
     tft.setTextFont(4);
     tft.setTextColor(THEME_HIGHLIGHT_COLOR, THEME_BG_COLOR);
@@ -671,68 +578,33 @@ void renderPass() {
     bx = 0;
     by = 2;
     if (fileType == FILE_TYPE_CARD) {
-      tft.setTextFont(2);
-      CardFile fileData = parseCardFile(readValue);
-      tft.drawString(fileData.title, bx, by);
-      bh = tft.fontHeight();
-      tft.setTextColor(THEME_FONT_COLOR, THEME_BG_COLOR);
-      by = ((int)bh);
-      tft.drawString(fileData.name, bx, by);
-      by = (2*(int)bh);
-      tft.setTextColor(THEME_FONT_COLOR, THEME_BG_COLOR);
-      tft.drawString(fileData.number, bx, by);
-      by = (3*(int)bh);
-      tft.drawString(fileData.cvc, bx, by);
-      tft.drawString(fileData.exp, bx+40, by);
-      tft.drawString(fileData.pin, bx+90, by);
+      CardFile fileData = Parser.card(readValue);
+      currentPwd = fileData.number;
+      Render.card(tft, theme, fileData);
       return;
     }
     if (fileType == FILE_TYPE_NOTE) {
-      parseNoteFile(readValue);
-      tft.drawString(currentService, bx, by);
-    
-      tft.setTextFont(4);
-      tft.setTextColor(THEME_TITLE_COLOR, THEME_BG_COLOR);
-      bw = tft.textWidth(currentLogin);
-      bh = tft.fontHeight();
-      //  bx = (tft.width() - (int)bw) / 2;
-      bx = 0;
-      by = (tft.height() - (int)bh) / 2;
-      tft.drawString(currentLogin, bx, by);
+      NoteFile fileData = Parser.note(readValue);
+      Render.note(tft, theme, fileData);
+
+      currentService = fileData.title;
+      currentLogin = String(fileData.contents.c_str());
+      currentPwd = String(fileData.contents.c_str());
       return;
     }
-    tft.drawString(currentService, bx, by);
-  
-    tft.setTextFont(4);
-    tft.setTextColor(THEME_TITLE_COLOR, THEME_BG_COLOR);
-    bw = tft.textWidth(currentLogin);
-    bh = tft.fontHeight();
-    //  bx = (tft.width() - (int)bw) / 2;
-    bx = 0;
-    by = (tft.height() - (int)bh) / 2;
-    tft.drawString(currentLogin, bx, by);
-
-    tft.setTextFont(4);
-    tft.setTextColor(THEME_FONT_COLOR, THEME_BG_COLOR);
-    bw = tft.textWidth(currentPwd);
-    bh = tft.fontHeight();
-    //  bx = (tft.width() - (int)bw) / 2;       
-    bx = 0;
-    by = (tft.height() - (int)bh - 2);
-    tft.drawString(currentPwd, bx, by);
+    Render.pwd(tft, theme, pwdFile);
   }
-  
-  
-}
 
+
+}
 
 void handleLongClick() {
   if (screenType == 0) {
-        
+
     screenType = 1;
     if (passListEnabled && passListVisible) {
       renderMainMenuShort();
-    } else { 
+    } else {
       renderMainMenu();
     }
   } else if (screenType == -1) {
@@ -749,12 +621,12 @@ void handleLongClick() {
     }
     if (hasUpdatesPwdRule) {
       updatePwd(SD_MMC, fName, currentPwdRule, MENU_ITEM_EDIT_PWD_RULES);
-      
+
     }
     hasUpdatesService = false;
     hasUpdatesLogin = false;
     hasUpdatesPwdRule = false;
-    
+
     screenType = 1;
     renderMainMenu();
   } else {
@@ -764,8 +636,20 @@ void handleLongClick() {
   return;
 }
 
+void handleIncomingBLERequest() {
+  if (connectionConfirmation) {
+
+    screenType = 4;
+    
+    enqueuePwdGenerate = false;
+    Render.confirmation(tft, theme, "Allow BLE connect");
+  } else {
+    asyncQueue.allowConnection();
+  }
+}
+
 void handleClick() {
-  if(screenType == 0) {
+  if (screenType == 0) {
     size_t length = isDemo ? 3 : getFilenames().size();
     if (passListEnabled && passListVisible && passListActive == false) {
       int nextInd = currentInd - currentInd % PASS_LIST_SIZE + PASS_LIST_SIZE;
@@ -777,87 +661,54 @@ void handleClick() {
     } else if (passListEnabled && currentInd < length - 1) {
       passListActive = true;
       passListVisible = true;
-      if (currentInd % PASS_LIST_SIZE == PASS_LIST_SIZE-1 || currentInd +1 >= getFilenames().size()) {
+      if (currentInd % PASS_LIST_SIZE == PASS_LIST_SIZE - 1 || currentInd + 1 >= getFilenames().size()) {
         currentInd = currentInd - currentInd % PASS_LIST_SIZE ;
       } else {
         currentInd += 1;
-      } 
-      
+      }
+
     } else {
       if (currentInd < length - 1) {
         currentInd += 1;
       } else {
         currentInd = 0;
-      } 
+      }
     }
     renderPass();
     updateCurrentStateBle();
     // Toggle built-in LED on a single click
-  //  digitalWrite(LED_BUILTIN, !digitalRead(LED_BUILTIN));
+    //  digitalWrite(LED_BUILTIN, !digitalRead(LED_BUILTIN));
   } else if (screenType == -1) {
     sectionsMenu.next();
   } else if (screenType == 4) {
+    
+    Render.listNextItem(tft, theme);
+  } else if (screenType == 5) {
     //
-    switchConfirmationItem();
+    Render.listNextItem(tft, theme);
   } else {
     switchMenuItem();
   }
 }
-void handleIncomingBLERequest() {
-  if (connectionConfirmation) {
-    
-    screenType = 4;
-    renderConfirmation( "Allow BLE connect");
-  }else {
-    setEnqueueAllowConnection();
-  }
-}
 
-void handleMultiClick() {
-  int clicks = button.getNumberClicks();
-  if (clicks == 3) {
-    if (screenType == -1) {
-      toggleKeyboardMode();
-    }else
-    if (screenType == 0) {
-      if (passListEnabled && passListVisible && passListActive == true) {
-        passListActive = false;
-        renderPass();
-      } else if(passListEnabled && passListVisible && !passListActive){  
-        screenType = -1;
-        currentInd = 0;
-        sectionsMenu.render();
-      }else {
-        passListVisible = true;
-        passListActive = false;
-        renderPass();
-      
-      }
-    }
-  }
-  if (clicks == 4) {
-    if (screenType == 0) {
-      keyboardPrint(currentLogin);
-    }
-  }
-}
+String suggestedNewPassword = "";
 void handleDoubleClick() {
   if (screenType == 0) {
-  
+
     if (passListEnabled && passListVisible && passListActive == false) {
       passListActive = true;
       renderPass();
-    }else if (passListActive == true){
+    } else if (passListActive == true) {
       passListVisible = false;
       passListActive = false;
       renderPass();
-    }else{
+    } else {
       // Open NVS namespace "my-app" in read-write mode (false)
       preferences.begin("passman", false);
       String recents = preferences.getString("recents", "");
 
       String newRecents = recents;
-      newRecents.replace(getCurrentFileName()+",", "");
+      newRecents.replace(getCurrentFileName() + ",", "");
       newRecents.replace("," + getCurrentFileName(), "");
       newRecents.replace(getCurrentFileName(), "");
       int ind = 0;
@@ -872,53 +723,78 @@ void handleDoubleClick() {
         newRecents = newRecents.substring(0, ind);
       }
       preferences.putString("recents", newRecents ? getCurrentFileName() + ',' + newRecents : getCurrentFileName());
-    
+
       // Close the NVS handle
       preferences.end();
       keyboardPrint(currentPwd);
-      if(autopressEnter) {
+      if (autopressEnter) {
         Keyboard.write(KEY_RETURN);
       }
     }
-      return;
+    return;
     //  Serial.println("Double Clicked!");
     //  // Turn built-in LED off on a double click
     //  digitalWrite(LED_BUILTIN, LOW);
   } else if (screenType == -1) {
     screenType = 0;
     showRecents = false;
-    if(sectionsMenu.getCurrentInd() == 0) {
+    if (sectionsMenu.getCurrentInd() == 0) {
       fileType = 0;
-    }else if (sectionsMenu.getCurrentInd() == 1) {
+    } else if (sectionsMenu.getCurrentInd() == 1) {
       showRecents = true;
-    }else if (sectionsMenu.getCurrentInd() > 1) {
+    } else if (sectionsMenu.getCurrentInd() > 1) {
       fileType = sectionsMenu.getCurrentInd() - 1;
     }
     renderPass();
-  } else if(screenType == 1) {
+  } else if (screenType == 1) {
 
 
     if (getCurrentMenuItem() == MENU_ITEM_NEW) {
       createNewPwd("???", "???", "", "");
     } else if (getCurrentMenuItem() == MENU_ITEM_ENABLE_BT) {
-//      if (isBLERunning()) {
+      if (isBLERunning()) {
+        stopBLEServer();
+      } else {
+        if (!isBTKeyboardModeActive) {
+          if (isWebserverRunning()) {
+            stopWebserver();
+          }
+          setupBLEServer();
+        }
+      }
+    } else if (getCurrentMenuItem() == MENU_ITEM_ENABLE_WIFI) {
       if (isWebserverRunning()) {
-        
-//        stopBLEServer();
+
+        //        stopBLEServer();
         if (!isBTKeyboardModeActive) {
           stopWebserver();
         }
-      } else {              
+      } else {
         if (!isBTKeyboardModeActive) {
-            startWebserver(); 
+
+          if (isBLERunning()) {
+            stopBLEServer();
+          }
+          startWebserver();
         }
-//        setupBLEServer();
       }
     } else if (getCurrentMenuItem() == MENU_ITEM_EDIT) {
       screenType = 2;
       renderSubMenu();
     } else if (getCurrentMenuItem() == MENU_ITEM_PREV_PWD) {
-      keyboardPrint(currentPrevPwd);    
+//      keyboardPrint(currentPrevPwd);
+      screenType = 5;
+      
+      String fileName = getCurrentFileName();
+      String readValue = readFile(SD_MMC, fileName.c_str());
+      std::vector<String> pwdHistory = Parser.pwdHistory(readValue);
+      String test[5] = {"", "", "", "", ""};
+      reverse(pwdHistory.begin(), pwdHistory.end());
+      for (int i = 0; i < 5; i++) {
+        test[i] = pwdHistory[i];
+      }
+      Render.list(tft, theme, test, 0, 0);
+      return;
     }  else if (getCurrentMenuItem() == MENU_ITEM_DUMP_ITEM) {
       dumpItem(currentService, currentLogin, currentPwd);
     } else if (getCurrentMenuItem() == MENU_ITEM_DUMP_ALL) {
@@ -928,75 +804,120 @@ void handleDoubleClick() {
       const char* fName = fileName.c_str();
       String newVal = generateRandomString(currentPwdRule);
       updatePwd(SD_MMC, fName, newVal, MENU_ITEM_EDIT_PWD_REGENERATE);
-      
+
     }  else if (getCurrentMenuItem() == MENU_ITEM_EDIT_PWD_GENERATE) {
       enqueuePwdGenerate = true;
-      renderConfirmation("Generate new password?");
+      screenType = 4;
+      String suggestedNewPassword = generateRandomString(currentPwdRule);
+      Render.confirmation(tft, theme, suggestedNewPassword, "gen");
+    }  else if (getCurrentMenuItem() == MENU_ITEM_PREV_PWD) {
     }  else  {
-      listDir(SD_MMC, "/", 0);  
+      listDir(SD_MMC, "/", 0);
     }
-    
-//    const char *filename = "/sdcard/file.txt";
-//    // --- 2. Open the file for reading ---
-//    FILE *f = fopen(filename, "r+");
-//    const char *data_to_write = "!";
-//    fseek(f, 2, SEEK_SET);
-//    fputs(data_to_write, f);
-//    // --- 4. Close the file ---
-//    fclose(f);
-    
-  } else if(screenType == 2) {
+
+    //    const char *filename = "/sdcard/file.txt";
+    //    // --- 2. Open the file for reading ---
+    //    FILE *f = fopen(filename, "r+");
+    //    const char *data_to_write = "!";
+    //    fseek(f, 2, SEEK_SET);
+    //    fputs(data_to_write, f);
+    //    // --- 4. Close the file ---
+    //    fclose(f);
+
+  } else if (screenType == 2) {
     if (getCurrentMenuItem() == MENU_ITEM_EDIT_PWD_REGENERATE) {
       String fileName = getCurrentFileName();
       const char* fName = fileName.c_str();
       String newVal = generateRandomString(currentPwdRule);
       updatePwd(SD_MMC, fName, newVal, MENU_ITEM_EDIT_PWD_REGENERATE);
-      
+
     }  else if (getCurrentMenuItem() == MENU_ITEM_EDIT_PWD_GENERATE) {
       String newVal = generateRandomString(currentPwdRule);
       String fileName = getCurrentFileName();
       const char* fName = fileName.c_str();
       addPwd(SD_MMC, fName, newVal);
     }
+  } else if (screenType == 5) {
+    String txt = Render.getCurrentItem();
+    keyboardPrint(txt);
   } else if (screenType == 4) {
-    //
-    if (confirmationGranted()){
+    if (getCurrentMenuItem() == LABEL_RETRY) {
+      
+      enqueuePwdGenerate = true;
+      screenType = 4;
+      String suggestedNewPassword = generateRandomString(currentPwdRule);
+      Render.confirmation(tft, theme, suggestedNewPassword, "gen");
+    }
+    if (confirmationGranted()) {
       if (enqueuePwdGenerate) {
-        String newVal = generateRandomString(currentPwdRule);
+//        String newVal = generateRandomString(currentPwdRule);
         String fileName = getCurrentFileName();
         const char* fName = fileName.c_str();
-        addPwd(SD_MMC, fName, newVal);
+        addPwd(SD_MMC, fName, suggestedNewPassword);
         screenType = 0;
+        enqueuePwdGenerate = false;
         renderPass();
       } else {
-        allowConnection();  
+        allowConnection();
       }
-      
+
     } else {
-      // 
+      //
     }
     screenType = 0;
     renderPass();
   }
 }
 
+void handleMultiClick() {
+  int clicks = button.getNumberClicks();
+  if (clicks == 3) {
+    if (screenType == -1) {
+      toggleKeyboardMode();
+    } else if (screenType == 0) {
+      if (passListEnabled && passListVisible && passListActive == true) {
+        passListActive = false;
+        renderPass();
+      } else if (passListEnabled && passListVisible && !passListActive) {
+        screenType = -1;
+        currentInd = 0;
+        sectionsMenu.render();
+      } else {
+        passListVisible = true;
+        passListActive = false;
+        renderPass();
+      }
+    } else {
+        renderPass();
+    }
+  }
+  if (clicks == 4) {
+    if (screenType == 0) {
+      keyboardPrint(currentLogin);
+    }
+  }
+}
 String getCurrentMetaString() {
   String dataF = readMeta(SD_MMC);
   return dataF;
 }
+
 String getCurrentDataString() {
   return currentService + "\n" + currentLogin + "\n" + currentPwdRule;
 }
+
 String getLocale() {
   return locale;
 }
-const String LIST_TERMINATION = isConnectedBle() ? "endoflist" : "endoflist\n"; 
+
+const String LIST_TERMINATION = isConnectedBle() ? "endoflist" : "endoflist\n";
+
 String getCommonDataString(String type, int offset = 0) {
 
   String result = "list\n";
   String postfix = "\n";
-  
-  for (std::size_t i = offset*5; i < offset*5 + 5; i++) {
+
+  for (std::size_t i = offset * 5; i < offset * 5 + 5; i++) {
     if (i < getFilenames(type, true).size()) {
       std::string item = getFilenames(type, true)[i];
       const String fName1 = '/' + String(item.c_str());
@@ -1004,83 +925,113 @@ String getCommonDataString(String type, int offset = 0) {
       if (i == getFilenames(type, true).size() - 1) {
         postfix += LIST_TERMINATION;
       }
-      if(type == "note") {
-        NoteFile res = parseNoteFile(readValue);
+      if (type == "note") {
+        NoteFile res = Parser.note(readValue);
         String val = String(res.contents.c_str());
         val.replace("\n", "%0A");
-        result += String(fName1) + "||" + res.title + "||" + val.substring(0,20) + postfix;
-      } else if(type == "card") {
-        CardFile res = parseCardFile(readValue); 
+        result += String(fName1) + "||" + res.title + "||" + val.substring(0, 20) + postfix;
+      } else if (type == "card") {
+        CardFile res = Parser.card(readValue);
+        currentPwd = res.number;
         result += String(fName1) + "||" + res.title + "||" + res.name + "||" + res.number + "||" + res.exp + "||" + res.cvc + "||" + res.pin + postfix;
-      } else { 
-        parsePwdFile(readValue);
+      } else {
+        PwdFile pwdFile = Parser.pwd(readValue);
+        setPwdToResult(pwdFile);
         result += String(fName1) + "||" + parsedResult[0] + "||" + parsedResult[1] + "||" + parsedResult[2] + postfix;
       }
     }
   }
   if (0 == getFilenames(type, true).size()) {
     result += LIST_TERMINATION;
-    
+
   }
   return result;
 }
 
 void loadMetaData() {
-  
+
   THEME_BG_COLOR = THEME_DARK_BG_COLOR;
   THEME_HIGHLIGHT_COLOR = THEME_DARK_HIGHLIGHT_COLOR;
   THEME_FONT_COLOR = THEME_DARK_FONT_COLOR;
   THEME_TITLE_COLOR = THEME_DARK_TITLE_COLOR;
+
+  theme.bgColor = THEME_BG_COLOR;
+  theme.highlightColor = THEME_DARK_HIGHLIGHT_COLOR;
+  theme.fontColor = THEME_DARK_FONT_COLOR;
+  theme.titleColor = THEME_DARK_TITLE_COLOR;
+  theme.listMaxItemsCount = 5;
+
   String dataF = readMeta(SD_MMC);
-//  dataF = "THEME_CUSTOM:255,0,0,128,0,0,255,0,0,180,46,26";
+  //  dataF = "THEME_CUSTOM:255,0,0,128,0,0,255,0,0,180,46,26";
   passListEnabled = false;
+  const String FLAG_BLE_SECURITY_PARAM = "BLE_SECURITY_PARAM:";
+  const String FLAG_CUSTOM_MAX_PWD_STRING_SIZE = "CUSTOM_MAX_PWD_STRING_SIZE:";
+  if (dataF.indexOf(FLAG_CUSTOM_MAX_PWD_STRING_SIZE) != -1) {
+    passListEnabled = true;
+    int xstart = dataF.indexOf(FLAG_CUSTOM_MAX_PWD_STRING_SIZE) + FLAG_CUSTOM_MAX_PWD_STRING_SIZE.length();
+    int xend = dataF.indexOf('\n', xstart);
+    int customMaxStringSize = dataF.substring(xstart, xend).toInt();
+    Config.setMaxPwdStringSize(customMaxStringSize);
+  }
   if (dataF.indexOf("PASS_LIST_ENABLED") != -1) {
-    passListEnabled = true; 
+    passListEnabled = true;
   }
   if (dataF.indexOf("AUTOSTART_BLUETOOTH") != -1) {
-    autostartBluetooth = true; 
+    autostartBluetooth = true;
   }
   if (dataF.indexOf("AUTOPRESS_ENTER") != -1) {
-    autopressEnter = true; 
+    autopressEnter = true;
   }
   if (dataF.indexOf("CONNECTION_CONFIRMATION_DISABLED") != -1) {
-    connectionConfirmation = false; 
+    connectionConfirmation = false;
+  }
+  if (dataF.indexOf("QUIRK_FIRST_LETTER_CAPS") != -1) {
+    enableFirstLetterCapsQuirk = true;
   }
   if (dataF.indexOf("LOCALE_RU") != -1) {
-    locale = "ru"; 
+    locale = "ru";
   }
-//  if(dataF.indexOf("SORTING_PWD") != -1) {
-//    int sortingStart = dataF.indexOf("SORTING_PWD") + 11;
-//    int sortingEnd = dataF.indexOf('\n', sortingStart);
-//    sortingPwdConf = dataF.substring(sortingStart);
-//    if (sortingEnd != -1) {
-//      sortingPwdConf = dataF.substring(sortingStart, sortingEnd);
-//    }
-//  }
-//  if(dataF.indexOf("SORTING_NOTE") != -1) {
-//    int sortingStart = dataF.indexOf("SORTING_NOTE") + 8;
-//    int sortingEnd = dataF.indexOf('\n', sortingStart);
-//    sortingPwdConf = dataF.substring(sortingStart);
-//    if (sortingEnd != -1) {
-//      sortingNoteConf = dataF.substring(sortingStart, sortingEnd);
-//    }
-//  }
-//  if(dataF.indexOf("SORTING_CARD") != -1) {
-//    int sortingStart = dataF.indexOf("SORTING_CARD") + 8;
-//    int sortingEnd = dataF.indexOf('\n', sortingStart);
-//    sortingPwdConf = dataF.substring(sortingStart);
-//    if (sortingEnd != -1) {
-//      sortingCardConf = dataF.substring(sortingStart, sortingEnd);
-//    }
-//  }
-  if(dataF.indexOf("THEME_LIGHT") != -1) {
-    
+  if (dataF.indexOf(FLAG_BLE_SECURITY_PARAM) != -1) {
+    int xstart = dataF.indexOf(FLAG_BLE_SECURITY_PARAM) + FLAG_BLE_SECURITY_PARAM.length();
+    int xend = dataF.indexOf('\n', xstart);
+    bleSecurityParam = dataF.substring(xstart, xend);
+  }
+  //  if(dataF.indexOf("SORTING_PWD") != -1) {
+  //    int sortingStart = dataF.indexOf("SORTING_PWD") + 11;
+  //    int sortingEnd = dataF.indexOf('\n', sortingStart);
+  //    sortingPwdConf = dataF.substring(sortingStart);
+  //    if (sortingEnd != -1) {
+  //      sortingPwdConf = dataF.substring(sortingStart, sortingEnd);
+  //    }
+  //  }
+  //  if(dataF.indexOf("SORTING_NOTE") != -1) {
+  //    int sortingStart = dataF.indexOf("SORTING_NOTE") + 8;
+  //    int sortingEnd = dataF.indexOf('\n', sortingStart);
+  //    sortingPwdConf = dataF.substring(sortingStart);
+  //    if (sortingEnd != -1) {
+  //      sortingNoteConf = dataF.substring(sortingStart, sortingEnd);
+  //    }
+  //  }
+  //  if(dataF.indexOf("SORTING_CARD") != -1) {
+  //    int sortingStart = dataF.indexOf("SORTING_CARD") + 8;
+  //    int sortingEnd = dataF.indexOf('\n', sortingStart);
+  //    sortingPwdConf = dataF.substring(sortingStart);
+  //    if (sortingEnd != -1) {
+  //      sortingCardConf = dataF.substring(sortingStart, sortingEnd);
+  //    }
+  //  }
+  if (dataF.indexOf("THEME_LIGHT") != -1) {
+
     THEME_BG_COLOR = THEME_LIGHT_BG_COLOR;
     THEME_HIGHLIGHT_COLOR = THEME_LIGHT_HIGHLIGHT_COLOR;
     THEME_FONT_COLOR = THEME_LIGHT_FONT_COLOR;
     THEME_TITLE_COLOR = THEME_LIGHT_TITLE_COLOR;
+    theme.bgColor = THEME_BG_COLOR;
+    theme.highlightColor = THEME_HIGHLIGHT_COLOR;
+    theme.fontColor = THEME_FONT_COLOR;
+    theme.titleColor = THEME_TITLE_COLOR;
 
-  } else if(dataF.indexOf("THEME_CUSTOM") != -1) {
+  } else if (dataF.indexOf("THEME_CUSTOM") != -1) {
     int confStart = dataF.indexOf("THEME_CUSTOM") + 13;
     int confEnd = dataF.indexOf('\n', confStart);
     String themeConf = dataF.substring(confStart);
@@ -1089,15 +1040,15 @@ void loadMetaData() {
     }
     char themeConfChar[512];
     strcpy(themeConfChar, themeConf.c_str());
-    
+
     char* bgColorR = strtok(themeConfChar, ",");
     char* bgColorG = strtok(NULL, ",");
     char* bgColorB = strtok(NULL, ",");
-    
+
     char* fontColorR = strtok(NULL, ",");
     char* fontColorG = strtok(NULL, ",");
     char* fontColorB = strtok(NULL, ",");
-    
+
     char* hilitColorR = strtok(NULL, ",");
     char* hilitColorG = strtok(NULL, ",");
     char* hilitColorB = strtok(NULL, ",");
@@ -1105,48 +1056,178 @@ void loadMetaData() {
     char* titleColorR = strtok(NULL, ",");
     char* titleColorG = strtok(NULL, ",");
     char* titleColorB = strtok(NULL, ",");
-    
+
     THEME_BG_COLOR = tft.color565(atoi(bgColorR), atoi(bgColorG), atoi(bgColorB));
     THEME_HIGHLIGHT_COLOR = tft.color565(atoi(hilitColorR), atoi(hilitColorG), atoi(hilitColorB));
     THEME_FONT_COLOR = tft.color565(atoi(fontColorR), atoi(fontColorG), atoi(fontColorB));
     THEME_TITLE_COLOR = tft.color565(atoi(titleColorR), atoi(titleColorG), atoi(titleColorB));
+    theme.bgColor = THEME_BG_COLOR;
+    theme.highlightColor = THEME_HIGHLIGHT_COLOR;
+    theme.fontColor = THEME_FONT_COLOR;
+    theme.titleColor = THEME_TITLE_COLOR;
   }
 }
 
-//void listDir1(fs::FS &fs, const char * dirname, uint8_t levels) {
-//  Serial.printf("Директория: %s\r\n", dirname);
-//
-//  File root = fs.open(dirname);
-//  if (!root || !root.isDirectory()) {
-//    Serial.println("Не удалось открыть директорию");
-//    return;
-//  }
-//
-//  File file = root.openNextFile();
-//  while (file) {
-//    if (file.isDirectory()) {
-//      Serial.print("  DIR : ");
-//      Keyboard.print(file.name());
-//      if (levels) {
-//        listDir(fs, file.path(), levels - 1); // Рекурсивный обход вложенных папок
-//      }
-//    } else {
-//      Serial.print("  FILE: ");
-//      Keyboard.print(file.name());
-//      Serial.print("\tSIZE: ");
-//      Serial.println(file.size());
-//    }
-//    file = root.openNextFile();
-//  }
-//}
-
 const char* wifiAPSSID = "Passman_AP";
 const char* wifiAPPwd = "123123123";
+
+
+void onSubmitNewPwd(AsyncQueue& asyncQueue, String newServiceName, String newLogin, String newPwdRule, String newPwd) {
+  String newName = createNewPwd(newServiceName, newLogin, newPwdRule, newPwd);
+
+  filenames.push_back(std::string(newName.substring(1).c_str()));
+  size_t length = getFilenames().size();
+  currentInd = length - 1;
+  if (screenType == 1) {
+    renderPass();
+  }
+  updateCurrentStateBle();
+}
+void onRequestMeta(AsyncQueue& asyncQueue) {
+
+  if (isConnectedBle()) {
+
+    sendMeta();
+  } else {
+    emitDataServerMeta();
+  }
+}
+void onDeleteCurrent(AsyncQueue& asyncQueue) {
+
+  //    const char* cFileName = getCurrentFileName().c_str();
+  getFilenames().erase(getFilenames().begin() + currentInd);
+  //    String fname = "/" + String(currentInd) + ".pwd";
+  deleteFile(getCurrentFileName().c_str());
+  if (currentInd > 0) {
+    currentInd -= 1;
+  }
+  renderPass();
+  updateCurrentStateBle();
+}
+void onSubmitRename (AsyncQueue& asyncQueue, String type, int from, int to) {
+  renameRecurse(type, from, to);
+}
+void onDeletePath(AsyncQueue& asyncQueue, String pathD) {
+
+  char fName[120];
+  strcpy(fName, pathD.c_str());
+  if (String(fName).indexOf(".pwd") != -1) {
+
+    filenames.erase(std::remove(filenames.begin(), filenames.end(), std::string(pathD.substring(1).c_str())), filenames.end());
+  }
+  if (String(fName).indexOf(".note") != -1) {
+
+    notenames.erase(std::remove(notenames.begin(), notenames.end(), std::string(pathD.substring(1).c_str())), notenames.end());
+  }
+  if (String(fName).indexOf(".card") != -1) {
+
+    cardnames.erase(std::remove(cardnames.begin(), cardnames.end(), std::string(pathD.substring(1).c_str())), cardnames.end());
+  }
+  deleteFile(fName);
+  if (screenType == 1) {
+    renderPass();
+  }
+  updateCurrentStateBle();
+}
+void onUpdateMeta (AsyncQueue& asyncQueue, String dataStr) {
+  char fName[512];
+  strcpy(fName, (dataStr.substring(11)).c_str());
+  writeMeta(SD_MMC, fName);
+  loadMetaData();
+  renderPass();
+}
+void onRequestList(AsyncQueue& asyncQueue, String val) {
+
+  if (isConnectedBle()) {
+
+    fetchData(val);
+
+  } else {
+    emitDataServer(val);
+  }
+}
+void onRequestNote(AsyncQueue& asyncQueue, String val) {
+  String note = readFile(SD_MMC, val.c_str());
+  if (isConnectedBle()) {
+    fetchDataNote(note.substring(note.indexOf("\n") + 2));
+  } else {
+    emitDataServerNote(note.substring(note.indexOf("\n") + 1));
+  }
+}
+void onSubmitNewCard(AsyncQueue& asyncQueue, String title, String cname, String number, String cexp, String cvc, String pin) {
+  String newFileName = createNewCard(title, cname, number, cexp, cvc, pin);
+  cardnames.push_back(std::string(newFileName.substring(1).c_str()));
+  if (screenType == 1) {
+    renderPass();
+  }
+
+  updateCurrentStateBle();
+
+}
+void onSubmitNewNote(AsyncQueue& asyncQueue, String title, String contents) {
+
+  String newName = createNewNote(title, contents);
+
+  notenames.push_back(std::string(title.substring(1).c_str()));
+  size_t length = getFilenames().size();
+  currentInd = length - 1;
+  if (screenType == 1) {
+    renderPass();
+  }
+  updateCurrentStateBle();
+}
+void onUpdatePwd(AsyncQueue& asyncQueue, String fileName, String nServiceName, String nLogin, String nPwdRule, String nPwd = "") {
+
+  char fName[120];
+  strcpy(fName, fileName.c_str());
+  updatePwdData(SD_MMC, fName, nServiceName, nLogin, nPwdRule);
+  if (nPwd != "") {
+    addPwd(SD_MMC, fName, nPwd);
+  }
+}
+void onUpdateCard(AsyncQueue& asyncQueue, String fileName, String title, String cname, String number, String cexp, String cvc, String pin) {
+
+  char fName[120];
+  strcpy(fName, fileName.c_str());
+  updateCardData(SD_MMC, fName, title, cname, number, cexp, cvc, pin);
+
+}
+void onUpdateNote(AsyncQueue& asyncQueue, String fileName, String title, String contents) {
+
+  char fName[120];
+  strcpy(fName, fileName.c_str());
+  updateNoteData(SD_MMC, fName, title, contents);
+
+  if (isConnectedBle()) {
+    reportReady();
+  } else {
+    emitReady();
+  }
+
+
+}
+void onPartUpdateNote(AsyncQueue& asyncQueue, String fileName, String contents) {
+  addNoteData(SD_MMC, fileName.c_str(), contents);
+  if (isConnectedBle()) {
+    reportReady();
+  } else {
+    emitReady();
+  }
+}
+void onAllowConnection(AsyncQueue& asyncQueue) {
+  allowConnection();
+}
+
 void setup() {
   Serial.begin(115200);
   randomSeed(analogRead(0));
   Keyboard.begin();
   USB.begin();
+  sd_init();
+  loadMetaData();
+  loadLocale(0);
+
+
   tft.init();
   tft.setRotation(-1);
   tft.fillScreen(THEME_BG_COLOR);
@@ -1155,31 +1236,36 @@ void setup() {
   preferences.begin("passman", false);
   isBTKeyboardModeActive = preferences.getString("mode", "") == "bt";
   sectionsMenu.setIsBtMode(isBTKeyboardModeActive);
-      preferences.end();
+  preferences.end();
 
   digitalWrite(TFT_LEDA_PIN, 0);
+  LED.init();
+  //
 
-  FastLED.addLeds<APA102, LED_DI_PIN, LED_CI_PIN, BGR>(leds, 1);  // BGR ordering is typical
-  FastLED.setBrightness(100);
-  leds[0] = colors[2];
-//
-  sd_init();
+  bool pwdStringSizeAlignRequired = false;
+  if (Config.getMaxPwdStringSize() != Config.getDefaultMaxPwdStringSize()) {
+    preferences.begin("passman", false);
+    int alignedMaxPwdStringSize = preferences.getString("alignedMaxPwdStringSize", "").toInt();
+    preferences.end();
+    if (!alignedMaxPwdStringSize != Config.getMaxPwdStringSize()) {
+      preferences.putString("alignedMaxPwdStringSize", String(Config.getMaxPwdStringSize()));
+      pwdStringSizeAlignRequired = true;
+    }
+  }
 
-  scanDir();
+  scanDir(pwdStringSizeAlignRequired);
   sortFiles();
   root = getRoot();
 
-  loadMetaData();
-  loadLocale(0);
   sectionsMenu.setLocale(locale);
-  
+
   if (!isBTKeyboardModeActive) {
     if (autostartBluetooth) {
-      startWebserver(); 
-    } 
+      startWebserver();
+    }
   }
   toggleKeyboardMode(true);
-//
+  //
   String labels[4] = {LABEL_PASSWORDS, LABEL_RECENTS, LABEL_CREDIT_CARDS, LABEL_NOTES};
   sectionsMenu.setLabels(labels);
   sectionsMenu.render();
@@ -1188,134 +1274,66 @@ void setup() {
   button.attachMultiClick(handleMultiClick);
   button.attachClick(handleClick);
 
+  asyncQueue.onRequestMeta(onRequestMeta);
+  asyncQueue.onSubmitNewPwd(onSubmitNewPwd);
+  asyncQueue.onSubmitNewCard(onSubmitNewCard);
+  asyncQueue.onSubmitNewNote(onSubmitNewNote);
+  asyncQueue.onDeleteCurrent(onDeleteCurrent);
+  asyncQueue.onSubmitRename(onSubmitRename);
+  asyncQueue.onDeletePath(onDeletePath);
+  asyncQueue.onUpdateMeta(onUpdateMeta);
+  asyncQueue.onRequestList(onRequestList);
+  asyncQueue.onRequestNote(onRequestNote);
+  asyncQueue.onSubmitNewNote(onSubmitNewNote);
+  asyncQueue.onUpdatePwd(onUpdatePwd);
+  asyncQueue.onUpdateNote(onUpdateNote);
+  asyncQueue.onUpdateCard(onUpdateCard);
+  asyncQueue.onPartUpdateNote(onPartUpdateNote);
+  asyncQueue.onAllowConnection(onAllowConnection);
   return;
 }
 
-void setEnqueueRemoveCurrent() {
-  enqueueRemoveCurrent = true;
-}
-
-void setEnqueueRemove (String path) {
-  enqueueRemove = path;
-}
-
-void setEnqueueUpdateMeta (String dataStr) {
-  enqueueUpdateMeta = dataStr;
-}
-
-void setEnqueueRename (String renType, int from, int to) {
-  enqueueRenameType = renType;
-  enqueueRenameFrom = from;
-  enqueueRenameTo = to;
-}
-
-void setEnqueueRequestMeta() {
-  enqueueRequestMeta = true;
-}
-void setEnqueueRequestList(String val) {
-  enqueueSendList = val;
-}
-void setEnqueueRequestNote(String val) {
-  enqueueRequestNote = val;
-}
-void setEnqueueAllowConnection() {
-  enqueueAllowConnection = 1;
-}
-
-
-
-
-void enqueueNewCard(String title, String cname, String number, String cexp, String cvc, String pin) {
-
-  newTitle = title;
-  newName = cname;
-  newNumber = number;
-  newExp = cexp;
-  newCVC = cvc;
-  newPIN = pin;
-  enqueueCreateCard = true;
-
-}
-void enqueueNewNote(String title, String contents) {
-  newTitle = title;
-  newContents = contents;
-  enqueueCreateNote = true;
-}
-void enqueueUpdateCard(String fileName, String title, String cname, String number, String cexp, String cvc, String pin) {
-
-  newTitle = title;
-  newName = cname;
-  newNumber = number;
-  newExp = cexp;
-  newCVC = cvc;
-  newPIN = pin;
-  enqueueUpdateCardFlag = fileName;
-  
-}
-void enqueuePartUpdateNote(String fileName, String contents) {
-  
-  enqueuePartUpdateNoteFlag = fileName;
-  newContents = contents;
-}
-void enqueueUpdateNote(String fileName, String title, String contents) {
-  newTitle = title;
-  newContents = contents;
-  enqueueUpdateNoteFlag = fileName;
-  
-}
-void enqueueUpdatePwd(String fileName, String nServiceName, String nLogin, String nPwdRule, String nPwd = "") {
-  newServiceName = nServiceName;
-  newLogin = nLogin;
-  newPwdRule = nPwdRule;
-  newPwd = nPwd;
-  enqueueUpdate = fileName;
-}
-
-
-
 void processPartUpdateRequest(std::string value) {
-    char *rest = NULL;
-    char contents[1024];
-    strcpy(contents, value.c_str());
-    char* pch = strtok_r(contents, "\n", &rest);
-    String parsedInstruction = String(pch);
+  char *rest = NULL;
+  char contents[1024];
+  strcpy(contents, value.c_str());
+  char* pch = strtok_r(contents, "\n", &rest);
+  String parsedInstruction = String(pch);
+  pch = strtok_r(NULL, "\n", &rest);
+  String parsedType = String(pch);
+  if (parsedType == "note") {
     pch = strtok_r(NULL, "\n", &rest);
-    String parsedType = String(pch);
-    if (parsedType == "note") {
-      pch = strtok_r(NULL, "\n", &rest);
-      String parsedFilename = String(pch);
-      enqueuePartUpdateNote(parsedFilename.c_str(), String(rest));
-    }
+    String parsedFilename = String(pch);
+    asyncQueue.submitPartUpdateNote(parsedFilename.c_str(), String(rest));
+  }
 }
 void processDeleteRequest(std::string value) {
-    char contents[512];
-    strcpy(contents, value.c_str());
-    char* pch = strtok(contents, "\n");
-    String parsedInstruction = String(pch);
-    pch = strtok(NULL, "\n");
-    String parsedFilename = String(pch);
-    setEnqueueRemove(parsedFilename);
-    return;
+  char contents[512];
+  strcpy(contents, value.c_str());
+  char* pch = strtok(contents, "\n");
+  String parsedInstruction = String(pch);
+  pch = strtok(NULL, "\n");
+  String parsedFilename = String(pch);
+  asyncQueue.deletePath(parsedFilename);
+  return;
 }
-
-
 void processUpdateSorting(std::string value) {
-    char contents[512];
-    strcpy(contents, value.c_str());
-    char* pch = strtok(contents, "\n");
-    pch = strtok(NULL, "\n");
-    String parsedInstruction = String(pch);
-    pch = strtok(NULL, "\n");
-//              
-    String parsedValue = String(pch);  
-//              contents = "";            
-//              char valueContents[512];
-    strcpy(contents, parsedValue.c_str());
-    char* pch1 = strtok(contents, "=");
-    int parsedTo = std::stoi(pch1);
-    pch1 = strtok(NULL, "=");
-    int parsedFrom = std::stoi(pch1);
-    setEnqueueRename(parsedInstruction, parsedFrom, parsedTo);
+  char contents[512];
+  strcpy(contents, value.c_str());
+  char* pch = strtok(contents, "\n");
+  pch = strtok(NULL, "\n");
+  String parsedInstruction = String(pch);
+  pch = strtok(NULL, "\n");
+  //
+  String parsedValue = String(pch);
+  //              contents = "";
+  //              char valueContents[512];
+  strcpy(contents, parsedValue.c_str());
+  char* pch1 = strtok(contents, "=");
+  int parsedTo = std::stoi(pch1);
+  pch1 = strtok(NULL, "=");
+  int parsedFrom = std::stoi(pch1);
+  asyncQueue.submitRename(parsedInstruction, parsedFrom, parsedTo);
   return;
 }
 void processCreateRequest(std::string value) {
@@ -1330,35 +1348,35 @@ void processCreateRequest(std::string value) {
     pch = strtok_r(NULL, "\n", &rest);
     String parsedFilename = String(pch);
     pch = strtok_r(NULL, "\n", &rest);
-    String parsedTitle = String(pch); 
+    String parsedTitle = String(pch);
     if (parsedInstruction == "create") {
-      enqueueNewNote(parsedTitle, String(rest));
-    }else if (parsedInstruction == "update"){
-      enqueueUpdateNote(parsedFilename, parsedTitle, String(rest));
+      asyncQueue.submitNewNote(parsedTitle, String(rest));
+    } else if (parsedInstruction == "update") {
+      asyncQueue.updateNote(parsedFilename, parsedTitle, String(rest));
     }
   } else if (parsedType == "card") {
-      pch = strtok_r(NULL, "\n", &rest);
-      String parsedFilename = String(pch);
-      pch = strtok_r(NULL, "\n", &rest);
-      String parsedTitle = String(pch); 
-      pch = strtok_r(NULL, "\n", &rest);
-      String parsedName = String(pch); 
-      pch = strtok_r(NULL, "\n", &rest);
-      String parsedNumber = String(pch); 
-      pch = strtok_r(NULL, "\n", &rest);
-      String parsedExp = String(pch); 
-      pch = strtok_r(NULL, "\n", &rest);
-      String parsedCVC = String(pch); 
-      pch = strtok_r(NULL, "\n", &rest);
-      String parsedPIN = String(pch); 
-      if (parsedInstruction == "create") {
-        enqueueNewCard(parsedTitle, parsedName, parsedNumber, parsedExp, parsedCVC, parsedPIN);
-      }else if (parsedInstruction == "update"){
-        enqueueUpdateCard("/1.card", parsedTitle, parsedName, parsedNumber, parsedExp, parsedCVC, parsedPIN);
-      }
-    
+    pch = strtok_r(NULL, "\n", &rest);
+    String parsedFilename = String(pch);
+    pch = strtok_r(NULL, "\n", &rest);
+    String parsedTitle = String(pch);
+    pch = strtok_r(NULL, "\n", &rest);
+    String parsedName = String(pch);
+    pch = strtok_r(NULL, "\n", &rest);
+    String parsedNumber = String(pch);
+    pch = strtok_r(NULL, "\n", &rest);
+    String parsedExp = String(pch);
+    pch = strtok_r(NULL, "\n", &rest);
+    String parsedCVC = String(pch);
+    pch = strtok_r(NULL, "\n", &rest);
+    String parsedPIN = String(pch);
+    if (parsedInstruction == "create") {
+      asyncQueue.submitNewCard(parsedTitle, parsedName, parsedNumber, parsedExp, parsedCVC, parsedPIN);
+    } else if (parsedInstruction == "update") {
+      asyncQueue.updateCard("/1.card", parsedTitle, parsedName, parsedNumber, parsedExp, parsedCVC, parsedPIN);
+    }
+
   } else {
-    
+
     pch = strtok_r(NULL, "\n", &rest);
     String parsedFilename = String(pch);
     pch = strtok_r(NULL, "\n", &rest);
@@ -1370,59 +1388,46 @@ void processCreateRequest(std::string value) {
     pch = strtok_r(NULL, "\n", &rest);
     String parsedPwd = String(pch);
     if (parsedService && parsedInstruction == "create") {
-      enqueueNewPwd(parsedService, parsedLogin, parsedPwdRule, parsedPwd);
-    } else if(parsedService && parsedInstruction == "update"){
-      enqueueUpdatePwd(parsedFilename, parsedService, parsedLogin, parsedPwdRule, parsedPwd);
+      asyncQueue.submitNewPwd(parsedService, parsedLogin, parsedPwdRule, parsedPwd);
+    } else if (parsedService && parsedInstruction == "update") {
+      asyncQueue.updatePwd(parsedFilename, parsedService, parsedLogin, parsedPwdRule, parsedPwd);
     }
   }
 }
 
-void enqueueNewPwd(String nServiceName, String nLogin, String nPwdRule, String nPwd) {
-  newServiceName = nServiceName;
-  newLogin = nLogin;
-  newPwdRule = nPwdRule;
-  newPwd = nPwd;
-  enqueueCreate = true;
-}
-
 void renameRecurse (String renType, int from, int to) {
   char fromName[512];
-  strcpy(fromName, ("/" + String(from) + "."+renType).c_str());
+  strcpy(fromName, ("/" + String(from) + "." + renType).c_str());
   char toName[512];
-  strcpy(toName, ("/" + String(to) + "."+renType).c_str());
+  strcpy(toName, ("/" + String(to) + "." + renType).c_str());
   char tempName[512];
-  strcpy(tempName, ("/temp."+renType).c_str());
+  strcpy(tempName, ("/temp." + renType).c_str());
   renameFile(SD_MMC, fromName, tempName);
-   if (from == to) {
+  if (from == to) {
     return;
-   }else 
-   if (from > to) {
-     for (int i = from - 1; i >= to; i--) {
-       if ( std::find(getFilenames(renType).begin(), getFilenames(renType).end(), std::string((String(i)+ "."+renType).c_str())) != getFilenames(renType).end() ) {
-         char from1Name[512];
-         strcpy(from1Name, ("/" + String(i)+ "."+renType).c_str());  
-         char to1Name[512];
-         strcpy(to1Name, ("/" + String(i+1)+ "."+renType).c_str());
-         renameFile(SD_MMC, from1Name, to1Name);
-       }
-     }
-   }else {
-    
-     for (int i = from + 1; i <= to; i++) {
-       if ( std::find(getFilenames(renType).begin(), getFilenames(renType).end(), std::string((String(i)+ "."+renType).c_str())) != getFilenames(renType).end() ) {
-         char from1Name[512];
-         strcpy(from1Name, ("/" + String(i)+ "."+renType).c_str());  
-         char to1Name[512];
-         strcpy(to1Name, ("/" + String(i-1)+ "."+renType).c_str());
-         renameFile(SD_MMC, from1Name, to1Name);
-       }
-     }
-   }
-  renameFile(SD_MMC, tempName, toName);
-}
+  } else if (from > to) {
+    for (int i = from - 1; i >= to; i--) {
+      if ( std::find(getFilenames(renType).begin(), getFilenames(renType).end(), std::string((String(i) + "." + renType).c_str())) != getFilenames(renType).end() ) {
+        char from1Name[512];
+        strcpy(from1Name, ("/" + String(i) + "." + renType).c_str());
+        char to1Name[512];
+        strcpy(to1Name, ("/" + String(i + 1) + "." + renType).c_str());
+        renameFile(SD_MMC, from1Name, to1Name);
+      }
+    }
+  } else {
 
-void toggleLed() {
-  
+    for (int i = from + 1; i <= to; i++) {
+      if ( std::find(getFilenames(renType).begin(), getFilenames(renType).end(), std::string((String(i) + "." + renType).c_str())) != getFilenames(renType).end() ) {
+        char from1Name[512];
+        strcpy(from1Name, ("/" + String(i) + "." + renType).c_str());
+        char to1Name[512];
+        strcpy(to1Name, ("/" + String(i - 1) + "." + renType).c_str());
+        renameFile(SD_MMC, from1Name, to1Name);
+      }
+    }
+  }
+  renameFile(SD_MMC, tempName, toName);
 }
 
 
@@ -1430,267 +1435,11 @@ void toggleLed() {
 unsigned long lastTime = 0;
 unsigned long timerDelay = 1000;
 
-void setLedModeBlink() {
-  prevLedMode = ledMode;
-  ledMode = 2;
-}
-void setLedModeOn() {
-  prevLedMode = ledMode;
-  ledMode = 1;
-}
-void setLedModeDefault() {
-  ledMode = 0;
-}
-void setLedModeOff() {
-  ledMode = 0;
-}
-void setLedModePrev() {
-  ledMode = prevLedMode;
-  prevLedMode = 0;
-}
-void setLEDColorRed() {
-  leds[0] = colors[0];
-}
 
-void setLEDColorBlue() {
-  leds[0] = colors[2];
-}
-
-void handleLEDTick() {
-  if (ledMode == 0) {
-    if (prevTickLedMode != 0) {
-      prevTickLedMode = 0;
-      FastLED.setBrightness(0);
-      FastLED.show();
-    }
-    return;
-  }
-  if (ledMode == 1) {
-    if (prevTickLedMode != 1) {
-      prevTickLedMode = 1;
-      FastLED.setBrightness(20);
-      FastLED.show();
-    }
-    return;
-  }
-  if (ledMode == 0) {
-    if (prevTickLedMode != 0) {
-      prevTickLedMode = 0;
-      FastLED.setBrightness(0);
-      FastLED.show();
-    }
-    return;
-  }
-  if (isBTKeyboardModeActive && !bleKeyboard.isConnected() ||!isBTKeyboardModeActive && !isConnected()) {
-  
-    if (int(floor(millis()/500)) % 2 == 0) {
-      FastLED.setBrightness(0);
-      FastLED.show();
-    } else {
-      FastLED.setBrightness(100);
-      FastLED.show();
-    }
-  }else{
-    
-      FastLED.setBrightness(100);
-      FastLED.show();
-  }
-}
 void loop() {
   button.tick();
-  if (enqueueRemoveCurrent) {
-    enqueueRemoveCurrent = false;
-//    const char* cFileName = getCurrentFileName().c_str();
-    getFilenames().erase(getFilenames().begin() + currentInd);
-//    String fname = "/" + String(currentInd) + ".pwd";
-    deleteFile(getCurrentFileName().c_str());
-    if (currentInd > 0) {
-      currentInd -= 1; 
-    }
-    renderPass();
-    updateCurrentStateBle();
-  }
+  asyncQueue.tick();
+  LED.tick();
 
-  handleLEDTick();
-  if (enqueueRenameType != "") {
-
-    renameRecurse(enqueueRenameType, enqueueRenameFrom, enqueueRenameTo);
-    enqueueRenameType = "";
-    enqueueRenameFrom = -1;
-    enqueueRenameTo = -1;
-  }
-  if (enqueueUpdateMeta != "") {
-
-      char fName[512];
-      strcpy(fName, (enqueueUpdateMeta.substring(11)).c_str());
-      enqueueUpdateMeta = "";
-      writeMeta(SD_MMC, fName);
-    
-      loadMetaData();
-      renderPass();
-  }
-  if (enqueueRequestMeta) {
-    enqueueRequestMeta = false;
-    if (isConnectedBle()) {
-     
-      sendMeta();
-    } else {
-      emitDataServerMeta();
-    }
-  }
-  if (enqueueRequestNote != "") {
-    String note = readFile(SD_MMC, enqueueRequestNote.c_str());
-    enqueueRequestNote = "";
-    if (isConnectedBle()) {
-      fetchDataNote(note.substring(note.indexOf("\n")+2));
-    } else {
-      emitDataServerNote(note.substring(note.indexOf("\n")+1));
-    }
-  }
-  if (enqueueSendList != "") {
-    if (isConnectedBle()) {
-     
-      fetchData(enqueueSendList);
-     
-    } else {
-      emitDataServer(enqueueSendList);
-    }
-    enqueueSendList = "";
-  }
-  if (enqueueRemove != "") {
-    char fName[120];
-    strcpy(fName, enqueueRemove.c_str());
-    if (String(fName).indexOf(".pwd") != -1) {
-      
-      filenames.erase(std::remove(filenames.begin(), filenames.end(), std::string(enqueueRemove.substring(1).c_str())), filenames.end());
-    }
-    if (String(fName).indexOf(".note") != -1) {
-      
-      notenames.erase(std::remove(notenames.begin(), notenames.end(), std::string(enqueueRemove.substring(1).c_str())), notenames.end());
-    }
-    if (String(fName).indexOf(".card") != -1) {
-      
-      cardnames.erase(std::remove(cardnames.begin(), cardnames.end(), std::string(enqueueRemove.substring(1).c_str())), cardnames.end());
-    }
-    deleteFile(fName);
-    enqueueRemove = "";
-    if (screenType == 1) {
-      renderPass();  
-    }
-    updateCurrentStateBle();
-  }
-  if (enqueueAllowConnection == 1  ) {
-    enqueueAllowConnection = millis();
-  }
-  if (enqueueAllowConnection != 1 && enqueueAllowConnection != 0 && millis() - enqueueAllowConnection > 2000) {
-    enqueueAllowConnection = 0;
-    allowConnection();
-  }
-  if (enqueueCreate && newServiceName) {
-    enqueueCreate = false;
-    String newName = createNewPwd(newServiceName, newLogin, newPwdRule, newPwd);
-    newServiceName = "";
-    newLogin = "";
-    newPwdRule = "";
-    newPwd = "";
-
-    filenames.push_back(std::string(newName.substring(1).c_str())); 
-    size_t length = getFilenames().size();
-    currentInd = length - 1;
-    if (screenType == 1) {
-      renderPass();  
-    }
-    updateCurrentStateBle();
-  }
-  if (enqueueCreateCard && newNumber) {
-    enqueueCreateCard = false;
-    String newFileName = createNewCard(newTitle, newName, newNumber, newExp, newCVC, newPIN);
-    cardnames.push_back(std::string(newFileName.substring(1).c_str())); 
-    newTitle = "";
-    newName = "";
-    newNumber = "";
-    newCVC = "";
-    newPIN = "";
-    newExp = "";
-    if (screenType == 1) {
-      renderPass();  
-    }
-    
-    updateCurrentStateBle();
-    
-  }
-  if (enqueueCreateNote && newContents) {
-    enqueueCreateNote = false;
-    String newName = createNewNote(newTitle,newContents);
-    newTitle = "";
-    newContents = "";
-
-    notenames.push_back(std::string(newName.substring(1).c_str())); 
-    size_t length = getFilenames().size();
-    currentInd = length - 1;
-    if (screenType == 1) {
-      renderPass();  
-    }
-    updateCurrentStateBle();
-  }
-  if (enqueuePartUpdateNoteFlag != "" && newContents) {
-    addNoteData(SD_MMC, enqueuePartUpdateNoteFlag.c_str(), newContents);
-    enqueuePartUpdateNoteFlag = "";
-    
-    if (isConnectedBle()) {
-      reportReady();
-    } else {
-      emitReady();
-    }
-    newContents = "";
-  }
-  if (enqueueUpdateNoteFlag != "" && newTitle) {
-    char fName[120];
-    strcpy(fName, enqueueUpdateNoteFlag.c_str());
-    enqueueUpdateNoteFlag = "";
-    updateNoteData(SD_MMC, fName, newTitle, newContents);
-
-    if (isConnectedBle()) {
-      reportReady();
-    } else {
-      emitReady();
-    }
-    newTitle = "";
-    newContents = "";
-    
-  }
-  if (enqueueUpdateCardFlag != "" && newTitle) {
-    char fName[120];
-    strcpy(fName, enqueueUpdateCardFlag.c_str());
-    enqueueUpdateCardFlag = "";
-    updateCardData(SD_MMC, fName, newTitle, newName, newNumber, newExp, newCVC, newPIN);
-    newTitle = "";
-    newName = "";
-    newNumber = "";
-    newCVC = "";
-    newPIN = "";
-    newExp = "";
-    
-  }
-  if (enqueueUpdate != "" && newServiceName) {
-    char fName[120];
-    strcpy(fName, enqueueUpdate.c_str());
-    enqueueUpdate = "";
-    updatePwdData(SD_MMC, fName, newServiceName, newLogin, newPwdRule);
-    newServiceName = "";
-    newLogin = "";
-    newPwdRule = "";
-    if (newPwd != "") {
-      addPwd(SD_MMC, fName, newPwd);
-      newPwd = "";
-    }
-  }
-//  if ((millis() - lastTime) > timerDelay) {
-//    // Send Events to the client with the Sensor Readings Every 10 seconds
-//    events.send("ping",NULL,millis());
-//    lastTime = millis();
-//  }
   delay(5);
 }
-//Wrote 1310752 bytes (758620 compressed) at 0x00010000 in 11.7 seconds (effective 893.1 kbit/s)...
-//Wrote 1309872 bytes (758081 compressed) at 0x00010000 in 11.6 seconds (effective 901.9 kbit/s)...

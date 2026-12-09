@@ -87,11 +87,11 @@ void Menu::render(String label) {
       tft.setTextColor(fontColor, fontColor);
 //      tft.drawString(FIRMWARE_VERSION, 118, 1); 
       tft.setTextFont(4);
-      tft.fillRoundRect(5 + currentInd * 40, ICON_TOP_OFFSET + 25, 30, 5, 2, TFT_WHITE);
-      drawSVGKey_round(tft, 5, ICON_TOP_OFFSET, TFT_WHITE);
-      drawSVGRecents(tft, 36, ICON_TOP_OFFSET-3);
-      drawSVGCredit_card(tft, 80, ICON_TOP_OFFSET);
-      drawSVGNotepad_text(tft, 114, ICON_TOP_OFFSET); 
+      tft.fillRoundRect(5 + currentInd * 40, ICON_TOP_OFFSET + 25, 30, 5, 2, fontColor);
+      drawSVGKey_round(tft, 5, ICON_TOP_OFFSET, fontColor);
+      drawSVGRecents(tft, 36, ICON_TOP_OFFSET-3, fontColor);
+      drawSVGCredit_card(tft, 80, ICON_TOP_OFFSET, fontColor);
+      drawSVGNotepad_text(tft, 114, ICON_TOP_OFFSET, fontColor); 
 //      if (this->isBtMode) {
 //        tft.drawBitmap(133, 59, epd_bitmap_bluetooth_svgrepo_com__1_, 18, 18, fontColor);
 //        

@@ -132,7 +132,7 @@ BleKeyboard::BleKeyboard(std::string deviceName, std::string deviceManufacturer,
     , deviceManufacturer(std::string(deviceManufacturer).substr(0,15))
     , batteryLevel(batteryLevel) {}
 
-uint32_t  BleKeyboard::begin(void)
+uint32_t  BleKeyboard::begin(String bleSecurityParam)
 {
   BLEDevice::init(String(deviceName.c_str()));
   // Set MTU to 517 to avoid a follow-up read request
@@ -161,7 +161,25 @@ uint32_t  BleKeyboard::begin(void)
 #else
 
   BLESecurity* pSecurity = new BLESecurity();
-  pSecurity->setAuthenticationMode(ESP_LE_AUTH_REQ_MITM); //ESP_LE_AUTH_BOND
+  if (bleSecurityParam == "ESP_LE_AUTH_NO_BOND"){
+    pSecurity->setAuthenticationMode(ESP_LE_AUTH_NO_BOND);}
+  else if(bleSecurityParam == "ESP_LE_AUTH_BOND"){
+    pSecurity->setAuthenticationMode(ESP_LE_AUTH_BOND);}
+  else if(bleSecurityParam == "ESP_LE_AUTH_REQ_MITM"){
+    pSecurity->setAuthenticationMode(ESP_LE_AUTH_REQ_MITM);}
+  else if(bleSecurityParam == "ESP_LE_AUTH_REQ_BOND_MITM"){
+    pSecurity->setAuthenticationMode(ESP_LE_AUTH_REQ_BOND_MITM);}
+  else if(bleSecurityParam == "ESP_LE_AUTH_REQ_SC_ONLY"){
+    pSecurity->setAuthenticationMode(ESP_LE_AUTH_REQ_SC_ONLY);}
+  else if(bleSecurityParam == "ESP_LE_AUTH_REQ_SC_BOND"){
+    pSecurity->setAuthenticationMode(ESP_LE_AUTH_REQ_SC_BOND);}
+  else if(bleSecurityParam == "ESP_LE_AUTH_REQ_SC_MITM"){
+    pSecurity->setAuthenticationMode(ESP_LE_AUTH_REQ_SC_MITM);}
+  else if(bleSecurityParam == "ESP_LE_AUTH_REQ_SC_MITM_BOND"){
+    pSecurity->setAuthenticationMode(ESP_LE_AUTH_REQ_SC_MITM_BOND);}
+  else{
+    pSecurity->setAuthenticationMode(ESP_LE_AUTH_REQ_MITM); //ESP_LE_AUTH_BOND
+  }
   // Set static passkey for authentication
   uint32_t tmp = pSecurity->setPassKey(false);
   // Set IO capability to DisplayOnly for MITM authentication

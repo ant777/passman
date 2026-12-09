@@ -67,29 +67,29 @@ const unsigned char epd_bitmap_notepad_text [] PROGMEM = {
 //      // Element 2: circle
 //      tft.fillCircle((x_offset + 30)*scale, (y_offset + 15)*scale, 2*scale, color);
 //      tft.drawCircle((x_offset + 29)*scale, (y_offset + 15)*scale  , 10*scale, color);
-      tft.drawBitmap(x_offset + 2, y_offset-7 , epd_bitmap_key_round, 28, 28, TFT_WHITE);
+      tft.drawBitmap(x_offset + 2, y_offset-7 , epd_bitmap_key_round, 28, 28, color);
     
     }
-    void drawSVGCredit_card(TFT_eSPI &tft, int16_t x_offset, int16_t y_offset) {
+    void drawSVGCredit_card(TFT_eSPI &tft, int16_t x_offset, int16_t y_offset, uint16_t color) {
 //      // Element 1: rect
 //      tft.drawRoundRect(x_offset + 2, y_offset + 5, 30, 21, 2, TFT_WHITE);
 //    
 //      // Element 2: line
 //      tft.drawLine(x_offset + 2, y_offset + 12, x_offset + 32, y_offset + 12, TFT_WHITE);
-      tft.drawBitmap(x_offset + 5, y_offset-7 , epd_bitmap_credit_card, 28, 28, TFT_WHITE);
+      tft.drawBitmap(x_offset + 5, y_offset-7 , epd_bitmap_credit_card, 28, 28, color);
     
     }
-    void drawSVGRecents(TFT_eSPI &tft, int16_t x_offset, int16_t y_offset) {
+    void drawSVGRecents(TFT_eSPI &tft, int16_t x_offset, int16_t y_offset, uint16_t color) {
 //      // Element 1: rect
 //      tft.drawRoundRect(x_offset + 2, y_offset + 5, 30, 21, 2, TFT_WHITE);
 //    
 //      // Element 2: line
 //      tft.drawLine(x_offset + 2, y_offset + 12, x_offset + 32, y_offset + 12, TFT_WHITE);
-      tft.drawBitmap(x_offset + 3, y_offset-9 , epd_bitmap_recent_svgrepo_com, 40, 40, TFT_WHITE);
+      tft.drawBitmap(x_offset + 3, y_offset-9 , epd_bitmap_recent_svgrepo_com, 40, 40, color);
     
     }
     
-    void drawSVGNotepad_text(TFT_eSPI &tft, int16_t x_offset, int16_t y_offset) {
+    void drawSVGNotepad_text(TFT_eSPI &tft, int16_t x_offset, int16_t y_offset, uint16_t color) {
       // Element 1: path
       // Path drawing (simplified)
 //      tft.drawLine(x_offset + 8, y_offset + 2, x_offset + 8, y_offset + 6, TFT_WHITE);
@@ -117,7 +117,7 @@ const unsigned char epd_bitmap_notepad_text [] PROGMEM = {
 //      // Path drawing (simplified)
 //      tft.drawLine(x_offset + 8, y_offset + 18, x_offset + 21, y_offset + 18, TFT_WHITE);
     
-      tft.drawBitmap(x_offset + 10, y_offset-9 , epd_bitmap_notepad_text, 28, 28, TFT_WHITE);
+      tft.drawBitmap(x_offset + 10, y_offset-9 , epd_bitmap_notepad_text, 28, 28, color);
     }
 
     

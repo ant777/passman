@@ -3,6 +3,7 @@
 #include <BLEServer.h>
 #include <BLEUtils.h>
 #include <BLE2902.h>
+#include "Led.h";
 
 #define SERVICE_UUID_SELF        "6fe56dde-8e9b-45c5-96ee-7c8aea360a94" // Custom Service UUID
 #define CHARACTERISTIC_UUID "46017b0a-60bd-4d8d-9fd9-22d15de3ae0f" // Custom Characteristic UUID
@@ -96,17 +97,17 @@ class MyCharacteristicCallbacks : public BLECharacteristicCallbacks {
         String arduinoStr = onCharacteristic->getValue();
         std::string value = std::string(arduinoStr.c_str(), arduinoStr.length());
         if (value.length() > 0) {
-          if (value == "requestmeta") {
-            setEnqueueRequestMeta();
+          if (value == "requestmeta") {            
+            asyncQueue.requestMeta();
             return;
           }
           if (value == "requestlist_pwd" || value == "requestlist_card" || value == "requestlist_note") {
 //            fetchData(value.replace(0, 12,"").c_str());
-            setEnqueueRequestList(value.replace(0, 12,"").c_str());
+            asyncQueue.requestList(value.replace(0, 12,"").c_str());
             return;
           }
           if (value.find("requestnote") == 0) {
-            setEnqueueRequestNote(value.replace(0, 12,"").c_str());
+            asyncQueue.requestNote(value.replace(0, 12,"").c_str());
             return;
           }
           if (value == "request") {
@@ -117,7 +118,7 @@ class MyCharacteristicCallbacks : public BLECharacteristicCallbacks {
           }
           if (value.find("remove_") == 0) {
             if(value == ("remove_" + getCurrentDataString()).c_str()) {
-              setEnqueueRemoveCurrent();
+              asyncQueue.deleteCurrent();
             }
             return;
           }
@@ -128,7 +129,7 @@ class MyCharacteristicCallbacks : public BLECharacteristicCallbacks {
           if (value.find("updatemeta") == 0) {
               char contents[512];
               strcpy(contents, value.c_str());
-              setEnqueueUpdateMeta(String(contents));
+              asyncQueue.updateMeta(String(contents));
             return;
           }
           if (value.find("updatesorting") == 0) {
@@ -170,18 +171,15 @@ void setupBLEServer() {
     pAdvertising->setScanResponse(false);
     pAdvertising->setMinPreferred(0x0);  // set value to 0x00 to not advertise this parameter
     BLEDevice::startAdvertising();
-
-    FastLED.addLeds<APA102, LED_DI_PIN, LED_CI_PIN, BGR>(leds, 1);  // BGR ordering is typical
-    FastLED.setBrightness(100);
-    leds[0] = colors[4];
-    FastLED.show();
+    LED.setCyan();
+    LED.setBlinking();
     Serial.println("Waiting for a client connection...");
 }
 
 void stopBLEServer() {
     BLEDevice::stopAdvertising();
     BLEDevice::deinit();
+    LED.setOff();
     pService->stop();
-    FastLED.clear(true);
 
 }

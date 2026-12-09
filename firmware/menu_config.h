@@ -1,6 +1,7 @@
 #pragma once
 const String MENU_ITEM_NEW = "New";
-const String MENU_ITEM_ENABLE_BT = "Enable editor mode";
+const String MENU_ITEM_ENABLE_BT = "Enable BLE editor mode";
+const String MENU_ITEM_ENABLE_WIFI = "Enable WiFi editor mode";
 const String MENU_ITEM_EDIT = "Edit";
 
 

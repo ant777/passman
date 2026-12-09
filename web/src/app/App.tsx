@@ -10,6 +10,7 @@ import { DialogTitle } from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import { maintainableVersions, version, maintainableFirmwareVersions } from "./config";
+import {translate} from "./i18n";
 
 export interface PasswordEntry {
   id: string;
@@ -163,7 +164,7 @@ passManagerBLE.noteCb = useCallback((note) => {
           }
         }}>
           <DialogContent
-          className="overflow-auto max-h-screen"
+          className="overflow-auto h-8/12 max-h-screen w-11/12 sm:max-w-5xl"
       style={{ backgroundColor: "var(--pm-bg-page)", color: "var(--pm-text)" }} >
             <DialogTitle>Settings</DialogTitle>
             <SettingsForm onSave={(data) => {
@@ -338,9 +339,9 @@ passManagerBLE.noteCb = useCallback((note) => {
                       color: "var(--pm-accent-text)",
                     }
               }
-            >Connect to Passman device</button>
+            >{translate("Connect to Passman device")}</button>
             <div style={{border: "1px solid var(--pm-border)  ", padding: "20px",backgroundSize: "90% auto", backgroundRepeat: "no-repeat", backgroundImage: "var(--tutorial)", backgroundPosition: "center bottom", width: "100%", maxWidth: "720px"}} className="relative text-center mb-4">
-              <span className="absolute " style={{left: '50%', top: "-14px",transform: "translateX(-50%)", background: "var(--pm-bg-page)", padding: "0 12px"}}>or</span>
+              <span className="absolute " style={{left: '50%', top: "-14px",transform: "translateX(-50%)", background: "var(--pm-bg-page)", padding: "0 12px"}}>{translate("or")}</span>
 <div className="flex justify-center"><esp-web-install-button manifest={`/passman/res/firmware/${firmwareVersion}/manifest.json`}>
   <button slot="activate"
               className="px-4 py-2 min-w-4 rounded-md transition-colors text-[14px]  cursor-pointer rounded-r-none"
@@ -349,7 +350,7 @@ passManagerBLE.noteCb = useCallback((note) => {
                       color: "#fff",
                     }
               }
-            >Upload firmware</button> </esp-web-install-button>	<DropdownMenu.Root>
+            >{translate("Upload firmware")}</button> </esp-web-install-button>	<DropdownMenu.Root>
 			<DropdownMenu.Trigger asChild>
 				<button            
         style={{

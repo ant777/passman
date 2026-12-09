@@ -40,7 +40,8 @@ void dumpAll(fs::FS &fs){
           if (fileName.indexOf(String(".pwd")) != -1) {
             const char* fName = fileName.c_str();
             String readValue = readFile(SD_MMC,  fName);
-            parsePwdFile(readValue, false);
+            PwdFile pwdFile = Parser.pwd(readValue);
+            setPwdToResult(pwdFile, false);
             dumpItem(parsedResult[0], parsedResult[1], parsedResult[3]);
             keyboardPrint(String("\n-----------\n") );
           }

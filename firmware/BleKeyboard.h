@@ -153,7 +153,7 @@ private:
 
 public:
   BleKeyboard(std::string deviceName = "Passman Keys", std::string deviceManufacturer = "Passman", uint8_t batteryLevel = 100);
-  uint32_t begin(void);
+  uint32_t begin(String);
   void end(void);
   void sendReport( KeyReportBLE* keys);
   void sendReport(MediaKeyReport* keys);

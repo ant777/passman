@@ -1,4 +1,5 @@
 #include "general_config.h"
+#include "Config.h"
 
 #define SD_MMC_D0_PIN  14
 #define SD_MMC_D1_PIN  17
@@ -8,8 +9,8 @@
 #define SD_MMC_CMD_PIN 16
 
 
-String padStringRight(String str) {
-  int requiredLength = MAX_STRING_SIZE;
+String padStringRight(String str, int len = Config.getMaxPwdStringSize()) {
+  int requiredLength = len;
   int currentLength = str.length();
   for (int i = 0; i < (requiredLength - currentLength); i++) {
     str += ' '; // Append a space character
@@ -94,7 +95,6 @@ String createNewPwd(String serviceName, String login, String pwdRule, String sug
         }
         file = root.openNextFile();
     }
-
     String newName = '/' + String(maxIndex) + String(".pwd");
     String initialContents = padStringRight(serviceName) + "\n" + padStringRight(login) + "\n" + padStringRight(pwdRule) + "\n" + padStringRight(pwd) + String("\n");
     writeFile(SD_MMC, newName.c_str(), initialContents.c_str());
@@ -105,7 +105,18 @@ void addPwd(fs::FS &fs, const char * path, String newVal) {
   File file = fs.open(path, FILE_APPEND);
   file.print(padStringRight(newVal)+String("\n"));
   file.close();
+  file.flush();
+  file = fs.open(path);
+  if (file.size() > Config.getMaxPwdStringSize() * 9) { //~65bps
+    
+    const String prevContents = readFile(fs, path);
+    file = fs.open(path, FILE_WRITE);
+    file.print(prevContents.substring(0, 3*Config.getMaxPwdStringSize() + 3) + prevContents.substring(prevContents.length() - 5*Config.getMaxPwdStringSize() - 5));
+
+    Keyboard.print(prevContents.substring(0, 3*Config.getMaxPwdStringSize() + 3) + prevContents.substring(prevContents.length() - 5*Config.getMaxPwdStringSize() - 5));
+  }
 }
+
 void addNoteData(fs::FS &fs, const char * path, String newVal) {
   File file = fs.open(path, FILE_APPEND);
   file.print(newVal);
@@ -128,11 +139,33 @@ void updateNoteData(fs::FS &fs, const char * path, String title, String contents
 
   file.close();
 }
+void updatePwdData(fs::FS &fs, const char * path, bool alignMaxPwdStringSize) {
+  const String prevContents = readFile(fs, path);
+  File file = SD_MMC.open(path, FILE_READ);
+  file.seek(0);
+    const String cont = readFile(fs, path);
+    char contents[cont.length()];
+    strcpy(contents, cont.c_str());
+    char* token = strtok (contents, "\n");
+    String res = "";
+    while (token != NULL) {
+      res += padStringRight(token, Config.getMaxPwdStringSize())+'\n';
+      token = strtok(NULL, "\n");
+    }
+    
+  file.close();
+  
+  file = SD_MMC.open(path, FILE_WRITE);
+  file.print(res);
+
+  file.close();
+  
+}
 void updatePwdData(fs::FS &fs, const char * path, String serviceName, String login, String pwdRule) {
   const String prevContents = readFile(fs, path);
   File file = fs.open(path, FILE_WRITE);
   file.seek(0);
-  file.print(padStringRight(serviceName) + "\n" + padStringRight(login) + "\n" + padStringRight(pwdRule) + "\n" + prevContents.substring(3*MAX_STRING_SIZE + 3));
+  file.print(padStringRight(serviceName) + "\n" + padStringRight(login) + "\n" + padStringRight(pwdRule) + "\n" + prevContents.substring(3*Config.getMaxPwdStringSize() + 3));
 
   file.close();
 }
@@ -142,18 +175,19 @@ void updatePwd(fs::FS &fs, const char * path, String newVal, String type) {
   File file = fs.open(path, FILE_WRITE);
   file.seek(0);
   if (type == MENU_ITEM_EDIT_SERVICE) {
-    file.print(padStringRight(newVal) + prevContents.substring(MAX_STRING_SIZE));
+    file.print(padStringRight(newVal) + prevContents.substring(Config.getMaxPwdStringSize()));
   } else if (type == MENU_ITEM_EDIT_LOGIN) {
-    file.print(prevContents.substring(0, MAX_STRING_SIZE + 1) + padStringRight(newVal) + prevContents.substring(2*MAX_STRING_SIZE));
+    file.print(prevContents.substring(0, Config.getMaxPwdStringSize() + 1) + padStringRight(newVal) + prevContents.substring(2*Config.getMaxPwdStringSize()));
   } else if (type == MENU_ITEM_EDIT_PWD_RULES) {
-    file.print(prevContents.substring(0, MAX_STRING_SIZE * 2 + 2) + padStringRight(newVal) + prevContents.substring(MAX_STRING_SIZE*3+2));
+    file.print(prevContents.substring(0, Config.getMaxPwdStringSize() * 2 + 2) + padStringRight(newVal) + prevContents.substring(Config.getMaxPwdStringSize()*3+2));
   } else if(type == MENU_ITEM_EDIT_PWD_REGENERATE){
-    file.print(prevContents.substring(0, prevContents.length() - MAX_STRING_SIZE - 1) + padStringRight(newVal));
+    file.print(prevContents.substring(0, prevContents.length() - Config.getMaxPwdStringSize() - 1) + padStringRight(newVal));
   }
 
 
   file.close();
 }
+
 String currentFilePath;
 String  readNextFile(File &root) {
   File file = root.openNextFile();

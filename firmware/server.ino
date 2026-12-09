@@ -59,7 +59,7 @@ bool isWebserverRunning() {
 }
 void stopWebserver(){
   WiFi.softAPdisconnect(false);
-  setLedModeOff();
+  LED.setOff();
   sectionsMenu.setWifiAPConfig("", "", "");
   startedWifi = false;
 }
@@ -69,8 +69,8 @@ void startWebserver(){
   WiFi.softAP(wifiAPSSID, wifiAPPwd);
   Serial.print("AP IP: ");
   Serial.print(WiFi.softAPIP());
-  setLEDColorRed();
-  setLedModeBlink();
+  LED.setRed();
+  LED.setBlinking();
   sectionsMenu.setWifiAPConfig(wifiAPSSID, wifiAPPwd, String(WiFi.softAPIP().toString()));
   // Web Server Root URL
   startedWifi = true;
@@ -108,7 +108,7 @@ void startWebserver(){
     
     const AsyncWebParameter* typeRaw = request->getParam("type");
     String type = typeRaw->value();
-    setEnqueueRequestList(type.c_str());
+    asyncQueue.requestList(type.c_str());
     request->send(200, "text/plain", "ok");
   });
 
@@ -122,13 +122,13 @@ void startWebserver(){
     }
   });
   server.on("/meta", HTTP_GET, [](AsyncWebServerRequest *request){
-    setEnqueueRequestMeta();
+    asyncQueue.requestMeta();
     request->send(200, "text/plain", "ok");
   });
   server.on("/note", HTTP_GET, [](AsyncWebServerRequest *request){
     const AsyncWebParameter* idRaw = request->getParam("id");
     String id = idRaw->value();
-    setEnqueueRequestNote(("/" + id).c_str());
+    asyncQueue.requestNote(("/" + id).c_str());
     request->send(200, "text/plain", "ok");
   });
   server.on("/meta", HTTP_POST, 
@@ -146,7 +146,7 @@ void startWebserver(){
     if (index + len == total) {
         char contents[512];
         strcpy(contents, bodyBuffer.c_str());
-        setEnqueueUpdateMeta(String(contents));
+        asyncQueue.updateMeta(String(contents));
     }
   });
 
@@ -209,7 +209,7 @@ void startWebserver(){
     if(client->lastId()){
       Serial.printf("Client reconnected! Last message ID that it got is: %u\n", client->lastId());
     }
-    setLedModeOn();
+    LED.setOn();
 //    ledBlink = false;
     // send event with message "hello!", id current millis
     // and set reconnect delay to 1 second
@@ -219,7 +219,7 @@ void startWebserver(){
     if(client->lastId()){
       Serial.printf("Client reconnected! Last message ID that it got is: %u\n", client->lastId());
     }
-    setLedModePrev();
+    LED.setModePrev();
 //    ledBlink = false;
     // send event with message "hello!", id current millis
     // and set reconnect delay to 1 second
