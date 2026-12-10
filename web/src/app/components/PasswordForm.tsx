@@ -111,48 +111,51 @@ export function PasswordForm({ onSave, editEntry, onCancelEdit, defaultType = 'p
 
   const scanBarcode = async () => {
     
-
-    if (!('BarcodeDetector' in globalThis)) {
-      window.result.textContent = 'BarcodeDetector is not supported in this browser.';
-      // return;
-    }
-
-    const supportedFormats = await BarcodeDetector.getSupportedFormats();
-    const detector = new BarcodeDetector({ formats: supportedFormats });
-
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' } },
-      audio: false,
-    });
     setTotpScanStarted(true);
-    const videoEl = videoRef.current;
-    if (videoEl && stream) {
-      videoEl.srcObject = stream;
-    }
-    if(!videoEl)
-      return;
-    await videoEl.play();
+    setTimeout(async () => {
 
-    async function scanFrame() {
-    if(!videoEl)
-      return;
-      if (videoEl.readyState === videoEl.HAVE_ENOUGH_DATA) {
-        try {
-          setTotpScanStarted(false);
-          const barcodes = await detector.detect(videoEl);
-          if (barcodes.length > 0) {
-            window.result.textContent = barcodes
-              .map((b) => setTotpCode(b.rawValue))
-              .join('\n');
-          }
-        } catch (err) {
-          console.error('Detection error:', err);
-        }
+      if (!('BarcodeDetector' in globalThis)) {
+        window.result.textContent = 'BarcodeDetector is not supported in this browser.';
+        // return;
       }
-      requestAnimationFrame(scanFrame);
-    }
 
-    requestAnimationFrame(scanFrame);
+      const supportedFormats = await BarcodeDetector.getSupportedFormats();
+      const detector = new BarcodeDetector({ formats: supportedFormats });
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false,
+      });
+      const videoEl = videoRef.current;
+      if (videoEl && stream) {
+        videoEl.srcObject = stream;
+      }
+      if(!videoEl)
+        return;
+      await videoEl.play();
+
+      async function scanFrame() {
+      if(!videoEl)
+        return;
+        if (videoEl.readyState === videoEl.HAVE_ENOUGH_DATA) {
+          try {
+            setTotpScanStarted(false);
+            const barcodes = await detector.detect(videoEl);
+            if (barcodes.length > 0) {
+              window.result.textContent = barcodes
+                .map((b) => setTotpCode(b.rawValue))
+                .join('\n');
+            }
+          } catch (err) {
+            console.error('Detection error:', err);
+          }
+        }
+        requestAnimationFrame(scanFrame);
+      }
+
+      requestAnimationFrame(scanFrame);
+    }, 500)
+
   };
 
   const isEditing = !!editEntry;
