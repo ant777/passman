@@ -113,7 +113,7 @@ void addPwd(fs::FS &fs, const char * path, String newVal) {
     file = fs.open(path, FILE_WRITE);
     file.print(prevContents.substring(0, 3*Config.getMaxPwdStringSize() + 3) + prevContents.substring(prevContents.length() - 5*Config.getMaxPwdStringSize() - 5));
 
-    Keyboard.print(prevContents.substring(0, 3*Config.getMaxPwdStringSize() + 3) + prevContents.substring(prevContents.length() - 5*Config.getMaxPwdStringSize() - 5));
+    // Keyboard.print(prevContents.substring(0, 3*Config.getMaxPwdStringSize() + 3) + prevContents.substring(prevContents.length() - 5*Config.getMaxPwdStringSize() - 5));
   }
 }
 

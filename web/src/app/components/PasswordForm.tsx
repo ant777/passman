@@ -181,7 +181,7 @@ const extractBase32Secrets = async (migrationUri) => {
               barcodes
                 .map(async (b) => {
                   const parsed = await extractBase32Secrets(b.rawValue);
-                      setTotpCode(parsed.secretBase32);
+                    setTotpCode(parsed[0].secretBase32);
                 }) //.replace("otpauth-migration://offline?data=")
                 .join('\n');
             }

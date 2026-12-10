@@ -1254,7 +1254,7 @@ void setup() {
   
   DateTime now = ExtRTC.now();
 
-  Keyboard.print(String(now.hour()) + " : " + String(now.minute()));
+//  Keyboard.print(String(now.hour()) + " : " + String(now.minute()));
   preferences.end();
 
   digitalWrite(TFT_LEDA_PIN, 0); // TODO comment for other rev
