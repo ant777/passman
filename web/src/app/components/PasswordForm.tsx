@@ -139,9 +139,9 @@ export function PasswordForm({ onSave, editEntry, onCancelEdit, defaultType = 'p
         return;
         if (videoEl.readyState === videoEl.HAVE_ENOUGH_DATA) {
           try {
-            setTotpScanStarted(false);
             const barcodes = await detector.detect(videoEl);
             if (barcodes.length > 0) {
+              setTotpScanStarted(false);
               window.result.textContent = barcodes
                 .map((b) => setTotpCode(b.rawValue))
                 .join('\n');
