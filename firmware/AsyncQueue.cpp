@@ -24,6 +24,17 @@ void AsyncQueue::tick() {
     if (_callbackUpdateMeta) _callbackUpdateMeta(*this, enqueueUpdateMeta);
     enqueueUpdateMeta = "";
   }
+  if (enqueueUpdatePwd != "" && newServiceName != "") {
+    if (_callbackUpdatePwd) {
+      _callbackUpdatePwd(*this, enqueueUpdatePwd, newServiceName, newLogin, newPwdRule, newPwd);
+      
+      enqueueUpdatePwd = "";
+      newServiceName = "";
+      newLogin = "";
+      newPwdRule = "";
+      newPwd = "";
+    }
+  }
   if (enqueueCreatePwd && newServiceName != "") {
     enqueueCreatePwd = false;
     if (_callbackSubmitNewPwd) {

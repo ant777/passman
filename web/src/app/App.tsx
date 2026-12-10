@@ -18,6 +18,7 @@ export interface PasswordEntry {
   service: string;
   username: string;
   password?:string;
+  totpCode?: string;
   ruleWhitelist?: string;
   ruleLimitsMin?: number;
   ruleLimitsMax?: number;

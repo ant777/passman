@@ -1,5 +1,5 @@
-import { useState, useMemo, useEffect } from "react";
-import { RefreshCw, Plus, Save, X } from "lucide-react";
+import { useState, useMemo, useEffect, useRef } from "react";
+import { RefreshCw, Plus, Save, X, QrCode } from "lucide-react";
 import { PasswordEntry } from "../App";
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import * as RadioGroup from "@radix-ui/react-radio-group";
@@ -56,6 +56,9 @@ export function PasswordForm({ onSave, editEntry, onCancelEdit, defaultType = 'p
   const [exp, setExp] = useState(editEntry?.exp ?? "");
   const [cvc, setCVC] = useState(editEntry?.cvc ?? "");
   const [pin, setPIN] = useState(editEntry?.pin ?? "");
+  const [totpCode, setTotpCode] = useState(editEntry?.totpCode ?? "");
+  const [totpScanStarted, setTotpScanStarted] = useState(false);
+  const videoRef = useRef(null);
 
 
   useEffect(() => {
@@ -97,13 +100,58 @@ export function PasswordForm({ onSave, editEntry, onCancelEdit, defaultType = 'p
       }
       const ruleLimitsMin = minLength;
       const ruleLimitsMax = maxLength;
-      onSave({ type: 'pwd', service: service.trim(), username: username.trim(), password, ruleWhitelist, ruleLimitsMin, ruleLimitsMax });
+      onSave({ type: 'pwd', service: service.trim(), username: username.trim(), password, ruleWhitelist, ruleLimitsMin, ruleLimitsMax, totpCode });
       if (!editEntry) {
         setService("");
         setUsername("");
         setPassword("");
       }
     }
+  };
+
+  const scanBarcode = async () => {
+    
+
+    if (!('BarcodeDetector' in globalThis)) {
+      window.result.textContent = 'BarcodeDetector is not supported in this browser.';
+      // return;
+    }
+
+    const supportedFormats = await BarcodeDetector.getSupportedFormats();
+    const detector = new BarcodeDetector({ formats: supportedFormats });
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } },
+      audio: false,
+    });
+
+    const videoEl = videoRef.current;
+    if (videoEl && stream) {
+      videoEl.srcObject = stream;
+    }
+    if(!videoEl)
+      return;
+    await videoEl.play();
+
+    async function scanFrame() {
+    if(!videoEl)
+      return;
+      if (videoEl.readyState === videoEl.HAVE_ENOUGH_DATA) {
+        try {
+          const barcodes = await detector.detect(videoEl);
+          if (barcodes.length > 0) {
+            window.result.textContent = barcodes
+              .map((b) => setTotpCode(b.rawValue))
+              .join('\n');
+          }
+        } catch (err) {
+          console.error('Detection error:', err);
+        }
+      }
+      requestAnimationFrame(scanFrame);
+    }
+
+    requestAnimationFrame(scanFrame);
   };
 
   const isEditing = !!editEntry;
@@ -126,12 +174,14 @@ export function PasswordForm({ onSave, editEntry, onCancelEdit, defaultType = 'p
   }, [type,action]);
   return (
     <div
-      className="rounded-lg p-6 absolute size-full xl:static"
+      className="absolute size-full xl:static"
       style={{
-        backgroundColor: "var(--pm-bg-card)",
-        border: "1px solid var(--pm-border)",
       }}
     >
+      <div 
+      className="rounded-lg p-6 " style={{
+        backgroundColor: "var(--pm-bg-card)",
+        border: "1px solid var(--pm-border)",}}>
       <div className="relative flex items-center justify-between mb-6">
         <h2 style={{ color: "var(--pm-text)" }}>
           { label}
@@ -388,6 +438,20 @@ export function PasswordForm({ onSave, editEntry, onCancelEdit, defaultType = 'p
                 </span>
               </label>
             ))}
+            <input
+                type="text"
+                value={totpCode}
+                placeholder="2FA TOTP Code"
+                onChange={(e) => setTotpCode(e.target.value)}
+                className="w-64 rounded px-2 py-1 text-left focus:outline-none transition-colors"
+                style={{
+                  backgroundColor: "var(--pm-bg-card)",
+                  border: "1px solid var(--pm-border)",
+                  color: "var(--pm-text)",
+                }}
+                onFocus={(e) => (e.target.style.borderColor = focusStyle)}
+                onBlur={(e) => (e.target.style.borderColor = "var(--pm-border)")}
+              />
           </div>
         </div></>
       }
@@ -568,7 +632,7 @@ export function PasswordForm({ onSave, editEntry, onCancelEdit, defaultType = 'p
             </label><Textarea 
               value={contents}
               onChange={(e) =>  setContents(e.target.value)}/></div></div></>}
-      <button
+     <div className="flex gap-4"><button
         onClick={handleSubmit}
         disabled={(type === 'pwd' && (!service.trim() || !username.trim())) || (type === 'note' && (!title.trim() || !contents.trim())) }
         className="disabled:opacity-40 disabled:cursor-not-allowed px-6 py-2.5 rounded-md transition-colors flex items-center gap-2"
@@ -579,7 +643,25 @@ export function PasswordForm({ onSave, editEntry, onCancelEdit, defaultType = 'p
       >
         {isEditing ? <Save size={16} /> : <Plus size={16} />}
         {isEditing ? "Save" : "Create"}
+
+
       </button>
-    </div>
+
+                    <button
+                      onClick={() => scanBarcode()}
+                      className="transition-colors p-1.5 rounded hover:text-red-400"
+                      style={{ color: "var(--pm-text-dim)" }}
+        className="disabled:opacity-40 disabled:cursor-not-allowed px-6 py-2.5 rounded-md transition-colors flex items-center gap-2"
+        style={{
+          backgroundColor: "var(--pm-accent)",
+          color: "var(--pm-accent-text)",
+        }}
+                      title="2fa"
+                    >
+                      <QrCode size={16} /> Scan 2FA TOTP QR
+                    </button></div>
+      {totpScanStarted && <><video id="camera" ref={videoRef} autoPlay playsInline muted></video>
+      <pre id="result"></pre></>}
+    </div></div>
   );
 }

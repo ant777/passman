@@ -207,42 +207,6 @@ export function PasswordList({ entries, onEdit, onDelete, onSort, type = "pwd" }
     setDeleteConfirm(null);
     setDeleteDoubleConfirm(null);
   };
-  const scanBarcode = async () => {
-    
-    if (!('BarcodeDetector' in globalThis)) {
-      window.result.textContent = 'BarcodeDetector is not supported in this browser.';
-      // return;
-    }
-
-    const supportedFormats = await BarcodeDetector.getSupportedFormats();
-    const detector = new BarcodeDetector({ formats: supportedFormats });
-
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' } },
-      audio: false,
-    });
-
-    window.camera.srcObject = stream;
-    await window.camera.play();
-
-    async function scanFrame() {
-      if (window.camera.readyState === window.camera.HAVE_ENOUGH_DATA) {
-        try {
-          const barcodes = await detector.detect(window.camera);
-          if (barcodes.length > 0) {
-            window.result.textContent = barcodes
-              .map((b) => `${b.format}: ${b.rawValue}`)
-              .join('\n');
-          }
-        } catch (err) {
-          console.error('Detection error:', err);
-        }
-      }
-      requestAnimationFrame(scanFrame);
-    }
-
-    requestAnimationFrame(scanFrame);
-  };
 
   useEffect(() => {
     setSortedEntries(entries);
@@ -271,8 +235,6 @@ export function PasswordList({ entries, onEdit, onDelete, onSort, type = "pwd" }
         border: "1px solid var(--pm-border)",
       }}
     >
-      <video id="camera" autoplay playsinline></video>
-<pre id="result"></pre>
 
       <div className={`grid grid-cols-[1fr_1fr_0.5fr_auto] grid-cols-[1fr_1fr_auto] grid-cols-[1fr_1fr_1fr_0.5fr_0.5fr_0.5fr_auto]`}></div>
       {/* Header */}
@@ -433,14 +395,6 @@ export function PasswordList({ entries, onEdit, onDelete, onSort, type = "pwd" }
                       title="Delete"
                     >
                       <Trash2 size={14} />
-                    </button>
-                    <button
-                      onClick={() => scanBarcode()}
-                      className="transition-colors p-1.5 rounded hover:text-red-400"
-                      style={{ color: "var(--pm-text-dim)" }}
-                      title="2fa"
-                    >
-                      <QrCode size={14} />
                     </button>
 
                     

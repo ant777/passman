@@ -16,7 +16,7 @@ interface SettingsFormProps {
   onCancelEdit?: () => void;
 }
 
-const rgbToHex = (r, g, b) => 
+const rgbToHex = (r, g, b) =>   
   "#" + [r, g, b].map(x => parseInt(x, 10).toString(16).padStart(2, '0')).join('');
 
 function hexToRgb(hex) {
@@ -128,7 +128,6 @@ export function SettingsForm({ onSave, meta, onCancelEdit }: SettingsFormProps) 
         // border: "1px solid var(--pm-border)",
       }}
     >
-      <img src="/qr.png" id="testImg" alt="" />
       <div
         className="rounded-lg pr-2 text-sm"
         style={{

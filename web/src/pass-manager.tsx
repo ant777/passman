@@ -159,6 +159,7 @@ export class PassManagerBLE {
             id: splitted[0],
             service: splitted[1],
             username: splitted[2],
+            totpCode: splitted[5],
             ruleWhitelist: splitted[3],
             ruleLimitsMin: parseInt(lengthRange[0]),
             ruleLimitsMax: parseInt(lengthRange[1])
@@ -293,8 +294,13 @@ export class PassManagerBLE {
                     }
                     rule += '||'+ pwdData.ruleLimitsMin +'-'+ pwdData.ruleLimitsMax;
                 }
+                if (pwdData.totpCode) {
+
+                    rule += '||'+ (pwdData.totpCode ? pwdData.totpCode : "");
+                }
                 data = 'update\n' +pwdData.type + '\n' + pwdData.id + '\n' + pwdData.service + '\n' + pwdData.username + '\n' + rule + (pwdData.password ? '\n' + pwdData.password : '');
             }
+            console.warn(data);
             return data;
     }
     async submitUpdate(pwdData: PasswordEntry) {
@@ -469,6 +475,9 @@ export class PassManagerBLE {
                 return;
             }
             rule += '||'+ pwdData.ruleLimitsMin +'-'+ pwdData.ruleLimitsMax;
+        }
+        if(pwdData.totpCode) {
+            rule += '||'+ pwdData.totpCode;
         }
         let data;
         if(pwdData.type == 'note') {

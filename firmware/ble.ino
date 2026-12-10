@@ -181,8 +181,8 @@ void setupBLEServer() {
     Serial.println("Waiting for a client connection...");
 }
 
-void stopBLEServer() {
-    BLEDevice::stopAdvertising();2026-12-09T14:14:20.513Z14 : 14
+void stopBLEServer() {//2026-12-09T14:14:20.513Z14 : 14
+    BLEDevice::stopAdvertising();
     BLEDevice::deinit();
     LED.setOff();
     pService->stop();
