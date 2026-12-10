@@ -124,7 +124,7 @@ export function PasswordForm({ onSave, editEntry, onCancelEdit, defaultType = 'p
       video: { facingMode: { ideal: 'environment' } },
       audio: false,
     });
-
+    setTotpScanStarted(true);
     const videoEl = videoRef.current;
     if (videoEl && stream) {
       videoEl.srcObject = stream;
@@ -138,6 +138,7 @@ export function PasswordForm({ onSave, editEntry, onCancelEdit, defaultType = 'p
       return;
       if (videoEl.readyState === videoEl.HAVE_ENOUGH_DATA) {
         try {
+          setTotpScanStarted(false);
           const barcodes = await detector.detect(videoEl);
           if (barcodes.length > 0) {
             window.result.textContent = barcodes
