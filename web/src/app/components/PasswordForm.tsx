@@ -4,8 +4,11 @@ import { PasswordEntry } from "../App";
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import {Textarea} from "../components/ui/textarea";
+import * as base32 from 'hi-base32';
+import * as protobuf from 'protobufjs';
+import { Buffer } from 'buffer';
 
-
+console.warn(base32)
 interface PasswordFormProps {
   onSave: (entry: Omit<PasswordEntry, "id">) => void;
   editEntry?: PasswordEntry | null;
@@ -59,6 +62,38 @@ export function PasswordForm({ onSave, editEntry, onCancelEdit, defaultType = 'p
   const [totpCode, setTotpCode] = useState(editEntry?.totpCode ?? "");
   const [totpScanStarted, setTotpScanStarted] = useState(false);
   const videoRef = useRef(null);
+
+
+const protoSchema = `
+  syntax = "proto3";
+  message MigrationPayload {
+    message OtpParameters {
+      bytes secret = 1;
+      string name = 2;
+      string issuer = 3;
+    }
+    repeated OtpParameters otp_parameters = 1;
+  }
+`;
+
+const extractBase32Secrets = async (migrationUri) => {
+  const url = new URL(migrationUri);
+  const dataParam = url.searchParams.get('data');
+  if (!dataParam) throw new Error('Параметр data не найден');
+
+  const bytes = Buffer.from(dataParam, 'base64');
+  const root = protobuf.parse(protoSchema).root;
+  const MigrationPayload = root.lookupType('MigrationPayload');
+
+  const message = MigrationPayload.decode(bytes);
+  const payload = MigrationPayload.toObject(message, { bytes: Uint8Array });
+
+  return (payload.otpParameters || []).map((item) => ({
+    name: item.name || '',
+    issuer: item.issuer || '',
+    secretBase32: base32.encode(item.secret).replace(/=+$/, ''),
+  }));
+}
 
 
   useEffect(() => {
@@ -116,7 +151,7 @@ export function PasswordForm({ onSave, editEntry, onCancelEdit, defaultType = 'p
 
       if (!('BarcodeDetector' in globalThis)) {
         window.result.textContent = 'BarcodeDetector is not supported in this browser.';
-        // return;
+        return;
       }
 
       const supportedFormats = await BarcodeDetector.getSupportedFormats();
@@ -142,8 +177,12 @@ export function PasswordForm({ onSave, editEntry, onCancelEdit, defaultType = 'p
             const barcodes = await detector.detect(videoEl);
             if (barcodes.length > 0) {
               setTotpScanStarted(false);
-              window.result.textContent = barcodes
-                .map((b) => setTotpCode(b.rawValue))
+              // window.result.textContent = 
+              barcodes
+                .map(async (b) => {
+                  const parsed = await extractBase32Secrets(b.rawValue);
+                      setTotpCode(parsed.secretBase32);
+                }) //.replace("otpauth-migration://offline?data=")
                 .join('\n');
             }
           } catch (err) {

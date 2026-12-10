@@ -46,7 +46,7 @@ ExtTOTPClass& ExtTOTPClass::getInstance() {
   return instance;
 }
 
-void ExtTOTPClass::decode(const char* googleSecretBase32) {
+String ExtTOTPClass::decode(const char* googleSecretBase32) {
   keyLength = base32Decode(googleSecretBase32, hmacKey, sizeof(hmacKey));
   if (keyLength > 0) {
     totp = new TOTP(hmacKey, keyLength);
@@ -54,9 +54,14 @@ void ExtTOTPClass::decode(const char* googleSecretBase32) {
     Serial.println("Error!");
   }
 
+  return String(keyLength);
 }
 
-void ExtTOTPClass::getCode(long ts) {
+String ExtTOTPClass::getCode(long ts) {
+  if (totp == nullptr) {
+    return "";
+  }
+  return totp->getCode(ts);
 }
 
 // Bind the global alias to the singleton instance

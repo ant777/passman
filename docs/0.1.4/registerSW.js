@@ -1,1 +1,0 @@
-if('serviceWorker' in navigator) {window.addEventListener('load', () => {navigator.serviceWorker.register('/passman/0.1.4/sw.js', { scope: '/passman/0.1.4/' })})}

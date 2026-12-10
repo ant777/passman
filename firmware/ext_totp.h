@@ -11,8 +11,8 @@ class ExtTOTPClass {
     ExtTOTPClass& operator=(const ExtTOTPClass&) = delete;
 
     static    ExtTOTPClass& getInstance();
-    void      decode(const char* googleSecretBase32);
-    void      getCode(long ts);
+    String      decode(const char* googleSecretBase32);
+    String    getCode(long ts);
 
 };
 

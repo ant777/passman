@@ -898,6 +898,16 @@ void handleMultiClick() {
       keyboardPrint(currentLogin);
     }
   }
+  if (clicks == 5) {
+    if (screenType == 0) {
+      String kl = ExtTOTP.decode(currentPwdRule.substring(currentPwdRule.lastIndexOf("||")+1).c_str());
+      DateTime nowT = ExtRTC.now();
+      delay(1000);
+      String code = ExtTOTP.getCode(nowT.unixtime());
+      keyboardPrint(currentPwdRule);
+//      keyboardPrint(code);
+    }
+  }
 }
 String getCurrentMetaString() {
   String dataF = readMeta(SD_MMC);
@@ -913,13 +923,13 @@ String getLocale() {
 }
 
 const String LIST_TERMINATION = isConnectedBle() ? "endoflist" : "endoflist\n";
-
+const int commonDataItemLimit = 1;
 String getCommonDataString(String type, int offset = 0) {
 
   String result = "list\n";
   String postfix = "\n";
 
-  for (std::size_t i = offset * 5; i < offset * 5 + 5; i++) {
+  for (std::size_t i = offset * commonDataItemLimit; i < offset * commonDataItemLimit + commonDataItemLimit; i++) {
     if (i < getFilenames(type, true).size()) {
       std::string item = getFilenames(type, true)[i];
       const String fName1 = '/' + String(item.c_str());
