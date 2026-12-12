@@ -1,6 +1,6 @@
 //#define USE_NIMBLE
-#define   REV_ADKEYPAD
-#define   REV_ST7735
+//#define   REV_ADKEYPAD
+//#define   REV_ST7735
 #include "BleKeyboard.h"
 #include "esp_system.h"
 #include "esp_mac.h"
