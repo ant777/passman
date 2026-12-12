@@ -4,13 +4,15 @@
 
 #define LED_DI_PIN     40
 #define LED_CI_PIN     39
- // TODO comment for other rev
+
+#ifndef REV_ST7735
 #define TFT_CS_PIN     4
 #define TFT_SDA_PIN    3
 #define TFT_SCL_PIN    5
 #define TFT_DC_PIN     2
 #define TFT_RES_PIN    1
 #define TFT_LEDA_PIN   38
+#endif
 
 #define SD_MMC_D0_PIN  14
 #define SD_MMC_D1_PIN  17

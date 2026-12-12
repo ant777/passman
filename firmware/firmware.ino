@@ -1,4 +1,6 @@
 //#define USE_NIMBLE
+#define   REV_ADKEYPAD
+#define   REV_ST7735
 #include "BleKeyboard.h"
 #include "esp_system.h"
 #include "esp_mac.h"
@@ -60,7 +62,16 @@ TFT_eSPI tft = TFT_eSPI();
 #define MAX_LINE_LENGTH 256
 
 #define BTN_PIN     0
+#define ADC_PIN     1
+#ifndef REV_ADKEYPAD
 OneButton button(BTN_PIN, true);
+#else
+OneButton btn1(-1, true);
+OneButton btn2(-1, true);
+OneButton btn3(-1, true);
+OneButton btn4(-1, true);
+OneButton btn5(-1, true);
+#endif
 USBMSC MSC;
 //FILE file;
 //
@@ -502,7 +513,9 @@ void renderPass() {
     return;
   }
 
+  #ifndef  REV_ST7735
   digitalWrite(TFT_LEDA_PIN, 0); // TODO comment for other rev
+  #endif
   tft.setTextFont(2);
   tft.setTextColor(TFT_GREEN, TFT_BLACK);
   const String msg = "TEsT";
@@ -877,7 +890,10 @@ void handleDoubleClick() {
 }
 
 void handleMultiClick() {
-  int clicks = button.getNumberClicks();
+  int clicks = 0;
+  #ifndef REV_ADKEYPAD
+  button.getNumberClicks();
+  #endif
   Render.reset();
   if (clicks == 3) {
     if (screenType == -1) {
@@ -1265,6 +1281,7 @@ void onAllowConnection(AsyncQueue& asyncQueue) {
 
 void setup() {
   Serial.begin(115200);
+  analogReadResolution(12);
   randomSeed(analogRead(0));
   Keyboard.begin();
   USB.begin();
@@ -1291,7 +1308,9 @@ void setup() {
 //  Keyboard.print(String(now.hour()) + " : " + String(now.minute()));
   preferences.end();
 
-  digitalWrite(TFT_LEDA_PIN, 0); // TODO comment for other rev
+  #ifndef REV_ST7735
+  digitalWrite(TFT_LEDA_PIN, 0);
+  #endif
   LED.init();
   //
   
@@ -1324,10 +1343,14 @@ void setup() {
   String labels[4] = {LABEL_PASSWORDS, LABEL_RECENTS, LABEL_CREDIT_CARDS, LABEL_NOTES};
   sectionsMenu.setLabels(labels);
   sectionsMenu.render();
-  button.attachLongPressStop(handleLongClick);
-  button.attachDoubleClick(handleDoubleClick);
-  button.attachMultiClick(handleMultiClick);
+  #ifndef REV_ADKEYPAD
+   button.attachLongPressStop(handleLongClick);
+   button.attachDoubleClick(handleDoubleClick);
+   button.attachMultiClick(handleMultiClick);
   button.attachClick(handleClick);
+  #else
+  btn1.attachClick(handleClick);
+  #endif
 
   asyncQueue.onRequestMeta(onRequestMeta);
   asyncQueue.onSubmitNewPwd(onSubmitNewPwd);
@@ -1497,9 +1520,29 @@ void renameRecurse (String renType, int from, int to) {
 unsigned long lastTime = 0;
 unsigned long timerDelay = 1000;
 
-
+    unsigned long   test = 0;
+bool isButtonPressed(int adVal, int targetMin, int targetMax) {
+  if(adVal >= targetMin && adVal <= targetMax) {
+  }
+  return (adVal >= targetMin && adVal <= targetMax);
+}
 void loop() {
+  #ifdef REV_ADKEYPAD
+  int val = analogReadMilliVolts(ADC_PIN);
+  Serial.println(val);
+  if(test + 1000 < millis()){
+    test = millis();
+//    Keyboard.print(String(val));
+    // 462 uarr
+    // 1619 ->
+    // 1047 darr
+    // 0 <-
+    // 2379 ent
+  }
+  btn1.tick(isButtonPressed(val, 1600, 1700)); // 1619->
+  #else
   button.tick();
+  #endif
   asyncQueue.tick();
   LED.tick();
   Render.tick(tft, theme);
