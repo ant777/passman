@@ -1,6 +1,8 @@
 #include "Menu.h"
 #include "Icons.h"
 #include "general_config.h"
+#include "Render.h"
+#include "Type.h"
 #include <string>
 
 
@@ -112,6 +114,9 @@ void Menu::render(String label) {
         tft.setTextFont(2);
         tft.drawString("PIN: " + String(this->passKey), 58, 51); 
       } else {
+        Render.time(tft, theme);
+      tft.setTextFont(2);
+      tft.setTextColor(fontColor, fontColor);
         if (this->locale == "ru" && currentInd == 0) {
           tft.drawBitmap(10, 62, epd_password_ru, 80, 15, fontColor);
           
@@ -132,6 +137,10 @@ void Menu::render(String label) {
         }
       }
       
+}
+
+void Menu::setTheme(Theme theme) {
+  this->theme = theme;
 }
 
 void Menu::setLabels(String labels[4]) {

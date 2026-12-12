@@ -14,6 +14,11 @@ class ConfigClass {
     int       getMaxPwdStringSize();
     int       getDefaultMaxPwdStringSize();
     void      setMaxPwdStringSize(int value);
+    void      setNTPConfig(String status, String wifiSSID, String wifiPwd, String ntpUrl);
+    String    getNTPStatus();
+    String    getNTPWifiSSID();
+    String    getNTPWifiPwd();
+    String    getNTPUrl();
 };
 
 // Expose a clean global alias

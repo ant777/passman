@@ -1,5 +1,7 @@
 #include "Render.h"
 #include "Type.h"
+#include "ext_rtc.h"
+#include "ext_totp.h"
 
 int itemCurrentIndex = 0;
 int itemStartIndex = 0;
@@ -7,11 +9,51 @@ int itemCount = 0;
 int listTopOffset = 0;
 String renderedList[5];
 bool listHideNPP = false;
+bool shouldRenderTime = false;
+bool shouldRenderTOTP = false;
 
 
 RenderClass& RenderClass::getInstance() {
   static RenderClass instance;
   return instance;
+}
+
+
+void RenderClass::time(TFT_eSPI &tft, Theme &theme) {
+  shouldRenderTime = true;
+  tft.setTextDatum(TL_DATUM);
+  tft.setTextFont(4);
+  tft.setTextColor(theme.highlightColor, theme.bgColor);
+  DateTime now = ExtRTC.now();
+
+  tft.drawString(String(now.hour()) + ":" + String(now.minute()) + ":" + String(now.second()), 60, 55);
+//  Keyboard.print();
+}
+
+void RenderClass::totp(TFT_eSPI &tft, Theme &theme) {
+  shouldRenderTOTP = true;
+  tft.setTextDatum(TL_DATUM);
+  tft.setTextFont(4);
+  tft.setTextColor(theme.highlightColor, theme.bgColor);
+  DateTime nowT = ExtRTC.now();
+  String code = ExtTOTP.getCode(nowT.unixtime());
+
+  tft.drawString(code, 50, 0);
+//  Keyboard.print();
+}
+
+void RenderClass::tick(TFT_eSPI &tft, Theme &theme) {
+  if (shouldRenderTOTP) {
+    totp(tft, theme);
+  }
+  if (shouldRenderTime) {
+    time(tft, theme);
+  }
+}
+
+void RenderClass::reset() {
+  shouldRenderTime = false;
+  shouldRenderTOTP = false;
 }
 
 
@@ -42,7 +84,7 @@ void RenderClass::note(TFT_eSPI &tft, Theme &theme, NoteFile &fileData) {
 }
 void RenderClass::pwd(TFT_eSPI &tft, Theme &theme, PwdFile &fileData) {
   static int16_t bx, by; static uint16_t bw, bh;
-  
+
     tft.setTextDatum(TL_DATUM);
     tft.setTextFont(4);
     bw = tft.textWidth(fileData.login);
@@ -69,6 +111,7 @@ void RenderClass::pwd(TFT_eSPI &tft, Theme &theme, PwdFile &fileData) {
     bx = 0;
     by = (tft.height() - (int)bh - 2);
     tft.drawString(fileData.pwd, bx, by);
+    this->totp(tft, theme);
 }
 
 void RenderClass::card(TFT_eSPI &tft, Theme &theme, CardFile &fileData) {

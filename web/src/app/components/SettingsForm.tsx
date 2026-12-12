@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { RefreshCw, Plus, Save, Eye, Shield, Puzzle } from "lucide-react";
+import { RefreshCw, Plus, Save, Eye, Shield, Puzzle, Clock } from "lucide-react";
 import { PasswordEntry } from "../App";
 import { Select, 
   SelectContent,
@@ -92,6 +92,10 @@ export function SettingsForm({ onSave, meta, onCancelEdit }: SettingsFormProps) 
   const [bleSecurityParam, setBLESecurityParam] = useState(parsed.BLE_SECURITY_PARAM !== undefined ? parsed.BLE_SECURITY_PARAM : '');
   const [tab, setTab] = useState('security');
   const [maxPwdStringSize, setMaxPwdStringSize] = useState(parsed.CUSTOM_MAX_PWD_STRING_SIZE ? parsed.CUSTOM_MAX_PWD_STRING_SIZE : "");
+  const [ntpWifiSSID, setNtpWifiSSID] = useState(parsed.NTP_WIFI_SSID ? parsed.NTP_WIFI_SSID : "");
+  const [ntpWifiPwd, setNtpWifiPwd] = useState(parsed.NTP_WIFI_PWD ? parsed.NTP_WIFI_PWD : "");
+  const [ntpUrl, setNtpUrl] = useState(parsed.NTP_URL ? parsed.NTP_URL : "pool.ntp.org");
+  const [ntpStatus, setNtpStatus] = useState(parsed.NTP_STATUS ? parsed.NTP_STATUS : "");
 
   const [bgR, setBgR] = useState(parsed.THEME_CUSTOM?.bgR || 128);
   const [bgG, setBgG] = useState(parsed.THEME_CUSTOM?.bgG || 128);
@@ -156,6 +160,14 @@ export function SettingsForm({ onSave, meta, onCancelEdit }: SettingsFormProps) 
           fontWeight: tab === 'feat'? "bold" : 'normal',
           borderBottom: "1px solid var(--pm-border)",
         }}><Puzzle size={16} style={{display: 'inline-block'}} className="mr-1"/> Features</div>
+        <div 
+        onClick={()=>{setTab('time')}}
+        
+        className="py-2 text-left cursor-pointer" style={{
+          // backgroundColor: "var(--pm-bg-card)",
+          fontWeight: tab === 'time'? "bold" : 'normal',
+          borderBottom: "1px solid var(--pm-border)",
+        }}><Clock size={16} style={{display: 'inline-block'}} className="mr-1"/> Time</div>
         </div>
       <div
         className="rounded-lg p-6 col-span-3 text-sm"
@@ -214,20 +226,122 @@ export function SettingsForm({ onSave, meta, onCancelEdit }: SettingsFormProps) 
 
               </>
           }
-        
+                {  tab === 'ui' && <>
+            <div
+          className="flex flex-col items-start gap-2 cursor-pointer select-none  mb-6">
+            Password List Output
+            <label
+                key="passList"
+                className="flex items-center gap-2 cursor-pointer select-none"
+              >
+                <input
+                  type="checkbox"
+                  checked={passListOutput}
+                  onChange={(e) => setPassListOutput(e.target.checked)}
+                  className="accent-[#FACC15] w-4 h-4"
+                /> Enable
+              </label></div>
+
+<div
+              className="flex flex-col items-start gap-2 cursor-pointer select-none  mb-6">
+                Disable password preview card TBD
+                <label
+                    key="passList"
+                    className="flex items-center gap-2 cursor-pointer select-none"
+                  >
+                <input
+                  type="checkbox"
+                  disabled
+                  className="accent-[#FACC15] w-4 h-4"
+                /> Enable
+                  </label></div>
+        <div
+          className="flex flex-col items-start gap-2 cursor-pointer select-none  mb-6">
+            Locale
+            <Select onValueChange={setLocale} defaultValue={locale}>
+              <SelectTrigger
+        style={{ backgroundColor: "var(--pm-bg-page)", color: "var(--pm-text)" }} className="w-full max-w-48">
+                <SelectValue placeholder="Select a locale" />
+              </SelectTrigger>
+              <SelectContent>
+                  <SelectItem value="en">En</SelectItem>
+                  <SelectItem value="ru">Ru</SelectItem>
+              </SelectContent>
+            </Select>
+        </div>
+        <div
+          className="flex flex-col items-start gap-2 cursor-pointer select-none  mb-6">
+            Theme config
+            <Select onValueChange={setTheme} defaultValue={theme}>
+              <SelectTrigger
+        style={{ backgroundColor: "var(--pm-bg-page)", color: "var(--pm-text)" }} className="w-full max-w-48">
+                <SelectValue placeholder="Select a theme" />
+              </SelectTrigger>
+              <SelectContent>
+                  <SelectItem value="default">Default</SelectItem>
+                  <SelectItem value="custom">Custom</SelectItem>
+              </SelectContent>
+            </Select>
+            {theme === 'custom' && <><div>
+              <h5>Background color</h5>
+              <div className="flex gap-2 items-center"> 
+                <input type="text" placeholder="red" value={bgR} onChange={(e) => setBgR(e.target.value)} className="border-1 p-1 w-12" />
+                <input type="text" placeholder="green" value={bgG} onChange={(e) => setBgG(e.target.value)} className="border-1 p-1 w-12" />
+                <input type="text" placeholder="blue" value={bgB} onChange={(e) => setBgB(e.target.value)} className="border-1 p-1 w-12" />
+                <input type="color" id="head" name="head" onChange={(e) => {
+                  const rgb = hexToRgb(e.target.value);
+                  setBgR(rgb.r);
+                  setBgG(rgb.g);
+                  setBgB(rgb.b);
+                }} value={rgbToHex(bgR,bgG,bgB)} style={{width: '25px'}} />
+              </div>
+            </div>
+            <div>
+              <h5>Font color</h5>
+              <div className="flex gap-2 items-center"> 
+                <input type="text" placeholder="red" value={fontR} onChange={(e) => setFontR(e.target.value)} className="border-1 p-1 w-12" />
+                <input type="text" placeholder="green" value={fontG} onChange={(e) => setFontG(e.target.value)} className="border-1 p-1 w-12" />
+                <input type="text" placeholder="blue" value={fontB} onChange={(e) => setFontB(e.target.value)} className="border-1 p-1 w-12" />
+                <input type="color" id="head" name="head" onChange={(e) => {
+                  const rgb = hexToRgb(e.target.value);
+                  setFontR(rgb.r);
+                  setFontG(rgb.g);
+                  setFontB(rgb.b);
+                }} value={rgbToHex(fontR,fontG,fontB)} style={{width: '25px'}} />
+              </div>
+            </div>
+            <div>
+              <h5>Highlight color</h5>
+              <div className="flex gap-2 items-center"> 
+                <input type="text" placeholder="red" value={hilitR} onChange={(e) => setHilitR(e.target.value)} className="border-1 p-1 w-12" />
+                <input type="text" placeholder="green" value={hilitG} onChange={(e) => setHilitG(e.target.value)} className="border-1 p-1 w-12" />
+                <input type="text" placeholder="blue" value={hilitB} onChange={(e) => setHilitB(e.target.value)} className="border-1 p-1 w-12" />
+                <input type="color" id="head" name="head" onChange={(e) => {
+                  const rgb = hexToRgb(e.target.value);
+                  setHilitR(rgb.r);
+                  setHilitG(rgb.g);
+                  setHilitB(rgb.b);
+                }} value={rgbToHex(hilitR,hilitG,hilitB)} style={{width: '25px'}} />
+              </div>
+            </div>
+            <div>
+              <h5>Title color</h5>
+              <div className="flex gap-2 items-center"> 
+                <input type="text" placeholder="red" value={titleR} onChange={(e) => setTitleR(e.target.value)} className="border-1 p-1 w-12" />
+                <input type="text" placeholder="green" value={titleG} onChange={(e) => setTitleG(e.target.value)} className="border-1 p-1 w-12" />
+                <input type="text" placeholder="blue" value={titleB} onChange={(e) => setTitleB(e.target.value)} className="border-1 p-1 w-12" />  
+                <input type="color" id="head" name="head" onChange={(e) => {
+                  const rgb = hexToRgb(e.target.value);
+                  setTitleR(rgb.r);
+                  setTitleG(rgb.g);
+                  setTitleB(rgb.b);
+                }} value={rgbToHex(titleR,titleG,titleB)} style={{width: '25px'}} />
+              </div>
+            </div></>}
+        </div>
+          </>}
+          
         {  tab === 'feat' && <>
-        <div><button
-          onClick={() => {
-            handleSubmit('time')
-          }}
-          className="disabled:opacity-40 disabled:cursor-not-allowed px-6 py-2.5 rounded-md transition-colors flex items-center gap-2"
-          style={{
-            backgroundColor: "var(--pm-accent)",
-            color: "var(--pm-accent-text)",
-          }}
-        >
-          Sync Time
-        </button></div>
 <div
               className="flex flex-col items-start gap-2 cursor-pointer select-none  mb-6">
                 Max password string length (incl. password service and login length) TBD
@@ -343,121 +457,87 @@ export function SettingsForm({ onSave, meta, onCancelEdit }: SettingsFormProps) 
                       className="accent-[#FACC15] w-4 h-4"
                     /> Enable
                   </label></div></>}
-        
-        {  tab === 'ui' && <>
-            <div
+        {  tab === 'time' && <>
+        <div><button
+          onClick={() => {
+            handleSubmit('time')
+          }}
+          className="disabled:opacity-40 disabled:cursor-not-allowed px-6 py-2.5 rounded-md transition-colors flex items-center gap-2"
+          style={{
+            backgroundColor: "var(--pm-accent)",
+            color: "var(--pm-accent-text)",
+          }}
+        >
+          Sync Time
+        </button></div>
+        <div
           className="flex flex-col items-start gap-2 cursor-pointer select-none  mb-6">
-            Password List Output
+            Enable NTP
             <label
                 key="passList"
                 className="flex items-center gap-2 cursor-pointer select-none"
               >
-                <input
-                  type="checkbox"
-                  checked={passListOutput}
-                  onChange={(e) => setPassListOutput(e.target.checked)}
-                  className="accent-[#FACC15] w-4 h-4"
-                /> Enable
+            <Select onValueChange={setNtpStatus} defaultValue={ntpStatus}>
+              <SelectTrigger
+        style={{ backgroundColor: "var(--pm-bg-page)", color: "var(--pm-text)" }} className="w-full max-w-48">
+                <SelectValue placeholder="Select " />
+              </SelectTrigger>
+              <SelectContent>
+                  <SelectItem value=" ">Off</SelectItem>
+                  <SelectItem value="ondemand">On demand</SelectItem>
+                  <SelectItem value="onload">On load</SelectItem>
+              </SelectContent>
+            </Select>
               </label></div>
-
 <div
               className="flex flex-col items-start gap-2 cursor-pointer select-none  mb-6">
-                Disable password preview card TBD
+                Wifi Name
                 <label
                     key="passList"
                     className="flex items-center gap-2 cursor-pointer select-none"
                   >
-                <input
-                  type="checkbox"
-                  disabled
-                  className="accent-[#FACC15] w-4 h-4"
-                /> Enable
+                    <input
+                      value={ntpWifiSSID} onChange={(e) => setNtpWifiSSID(e.target.value)} 
+                      type="text"
+                      placeholder="Default: 256"
+                      className={inputCls}
+                      style={inputStyle}
+                      // className="accent-[#FACC15] w-4 h-4"
+                    />
+                  </label></div><div
+              className="flex flex-col items-start gap-2 cursor-pointer select-none  mb-6">
+                Wifi Pass
+                <label
+                    key="passList"
+                    className="flex items-center gap-2 cursor-pointer select-none"
+                  >
+                    <input
+                      value={ntpWifiPwd} onChange={(e) => setNtpWifiPwd(e.target.value)} 
+                      type="text"
+                      placeholder="Default: 256"
+                      className={inputCls}
+                      style={inputStyle}
+                      // className="accent-[#FACC15] w-4 h-4"
+                    />
+                  </label></div><div
+              className="flex flex-col items-start gap-2 cursor-pointer select-none  mb-6">
+                NTP server
+                <label
+                    key="passList"
+                    className="flex items-center gap-2 cursor-pointer select-none"
+                  >
+                    <input
+                      value={ntpUrl} onChange={(e) => setNtpUrl(e.target.value)} 
+                      type="text"
+                      placeholder="Default: 256"
+                      className={inputCls}
+                      style={inputStyle}
+                      // className="accent-[#FACC15] w-4 h-4"
+                    />
                   </label></div>
-        <div
-          className="flex flex-col items-start gap-2 cursor-pointer select-none  mb-6">
-            Locale
-            <Select onValueChange={setLocale} defaultValue={locale}>
-              <SelectTrigger
-        style={{ backgroundColor: "var(--pm-bg-page)", color: "var(--pm-text)" }} className="w-full max-w-48">
-                <SelectValue placeholder="Select a locale" />
-              </SelectTrigger>
-              <SelectContent>
-                  <SelectItem value="en">En</SelectItem>
-                  <SelectItem value="ru">Ru</SelectItem>
-              </SelectContent>
-            </Select>
-        </div>
-        <div
-          className="flex flex-col items-start gap-2 cursor-pointer select-none  mb-6">
-            Theme config
-            <Select onValueChange={setTheme} defaultValue={theme}>
-              <SelectTrigger
-        style={{ backgroundColor: "var(--pm-bg-page)", color: "var(--pm-text)" }} className="w-full max-w-48">
-                <SelectValue placeholder="Select a theme" />
-              </SelectTrigger>
-              <SelectContent>
-                  <SelectItem value="default">Default</SelectItem>
-                  <SelectItem value="custom">Custom</SelectItem>
-              </SelectContent>
-            </Select>
-            {theme === 'custom' && <><div>
-              <h5>Background color</h5>
-              <div className="flex gap-2 items-center"> 
-                <input type="text" placeholder="red" value={bgR} onChange={(e) => setBgR(e.target.value)} className="border-1 p-1 w-12" />
-                <input type="text" placeholder="green" value={bgG} onChange={(e) => setBgG(e.target.value)} className="border-1 p-1 w-12" />
-                <input type="text" placeholder="blue" value={bgB} onChange={(e) => setBgB(e.target.value)} className="border-1 p-1 w-12" />
-                <input type="color" id="head" name="head" onChange={(e) => {
-                  const rgb = hexToRgb(e.target.value);
-                  setBgR(rgb.r);
-                  setBgG(rgb.g);
-                  setBgB(rgb.b);
-                }} value={rgbToHex(bgR,bgG,bgB)} style={{width: '25px'}} />
-              </div>
-            </div>
-            <div>
-              <h5>Font color</h5>
-              <div className="flex gap-2 items-center"> 
-                <input type="text" placeholder="red" value={fontR} onChange={(e) => setFontR(e.target.value)} className="border-1 p-1 w-12" />
-                <input type="text" placeholder="green" value={fontG} onChange={(e) => setFontG(e.target.value)} className="border-1 p-1 w-12" />
-                <input type="text" placeholder="blue" value={fontB} onChange={(e) => setFontB(e.target.value)} className="border-1 p-1 w-12" />
-                <input type="color" id="head" name="head" onChange={(e) => {
-                  const rgb = hexToRgb(e.target.value);
-                  setFontR(rgb.r);
-                  setFontG(rgb.g);
-                  setFontB(rgb.b);
-                }} value={rgbToHex(fontR,fontG,fontB)} style={{width: '25px'}} />
-              </div>
-            </div>
-            <div>
-              <h5>Highlight color</h5>
-              <div className="flex gap-2 items-center"> 
-                <input type="text" placeholder="red" value={hilitR} onChange={(e) => setHilitR(e.target.value)} className="border-1 p-1 w-12" />
-                <input type="text" placeholder="green" value={hilitG} onChange={(e) => setHilitG(e.target.value)} className="border-1 p-1 w-12" />
-                <input type="text" placeholder="blue" value={hilitB} onChange={(e) => setHilitB(e.target.value)} className="border-1 p-1 w-12" />
-                <input type="color" id="head" name="head" onChange={(e) => {
-                  const rgb = hexToRgb(e.target.value);
-                  setHilitR(rgb.r);
-                  setHilitG(rgb.g);
-                  setHilitB(rgb.b);
-                }} value={rgbToHex(hilitR,hilitG,hilitB)} style={{width: '25px'}} />
-              </div>
-            </div>
-            <div>
-              <h5>Title color</h5>
-              <div className="flex gap-2 items-center"> 
-                <input type="text" placeholder="red" value={titleR} onChange={(e) => setTitleR(e.target.value)} className="border-1 p-1 w-12" />
-                <input type="text" placeholder="green" value={titleG} onChange={(e) => setTitleG(e.target.value)} className="border-1 p-1 w-12" />
-                <input type="text" placeholder="blue" value={titleB} onChange={(e) => setTitleB(e.target.value)} className="border-1 p-1 w-12" />  
-                <input type="color" id="head" name="head" onChange={(e) => {
-                  const rgb = hexToRgb(e.target.value);
-                  setTitleR(rgb.r);
-                  setTitleG(rgb.g);
-                  setTitleB(rgb.b);
-                }} value={rgbToHex(titleR,titleG,titleB)} style={{width: '25px'}} />
-              </div>
-            </div></>}
-        </div>
-          </>}
+           </>}
+        
+
         
         
         
@@ -497,6 +577,18 @@ export function SettingsForm({ onSave, meta, onCancelEdit }: SettingsFormProps) 
             }
             if (!!bleSecurityParam.trim()) {
               result += 'BLE_SECURITY_PARAM:' + bleSecurityParam.trim() + '\n';
+            }
+            if (!!ntpStatus.trim()) {
+              result += 'NTP_STATUS:' + ntpStatus.trim() + '\n';
+            }
+            if (!!ntpWifiSSID.trim()) {
+              result += 'NTP_WIFI_SSID:' + ntpWifiSSID.trim() + '\n';
+            }
+            if (!!ntpWifiPwd.trim()) {
+              result += 'NTP_WIFI_PWD:' + ntpWifiPwd.trim() + '\n';
+            }
+            if (!!ntpUrl.trim()) {
+              result += 'NTP_URL:' + ntpUrl.trim() + '\n';
             }
             handleSubmit(result)
           }}

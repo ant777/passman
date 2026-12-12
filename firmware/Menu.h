@@ -1,5 +1,6 @@
 #ifndef Menu_h
 #define Menu_h
+#include "Type.h"
 #include <string>
 
 #include <TFT_eSPI.h>
@@ -25,8 +26,10 @@ class Menu {
     void setLocale(String locale);
     void setIsBtMode(bool isBtMode);
     void setColor(uint16_t fontColor, uint16_t bgColor);
+    void setTheme(Theme theme);
   private:
     TFT_eSPI& tft;
+    Theme theme;
     uint16_t fontColor;
     uint16_t bgColor;
     int currentInd = 0;

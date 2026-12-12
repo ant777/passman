@@ -13,8 +13,11 @@ class ExtRTCClass {
     ExtRTCClass& operator=(const ExtRTCClass&) = delete;
 
     static    ExtRTCClass& getInstance();
-    String      init(String cachedTs);
-    DateTime      now();
+    String    init(String cachedTs);
+    String    time();
+    DateTime  now();
+    void      syncTime(String cachedTs);
+    String    ntp();
 
 };
 

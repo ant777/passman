@@ -594,6 +594,7 @@ void renderPass() {
       currentPwd = String(fileData.contents.c_str());
       return;
     }
+    String kl = ExtTOTP.decode(pwdFile.pwdRule.substring(pwdFile.pwdRule.lastIndexOf("||")+2).c_str());
     Render.pwd(tft, theme, pwdFile);
   }
 
@@ -651,6 +652,9 @@ void handleIncomingBLERequest() {
 }
 
 void handleClick() {
+  if (screenType != -1) {
+    Render.reset();
+  }
   if (screenType == 0) {
     size_t length = isDemo ? 3 : getFilenames().size();
     if (passListEnabled && passListVisible && passListActive == false) {
@@ -695,6 +699,7 @@ void handleClick() {
 
 String suggestedNewPassword = "";
 void handleDoubleClick() {
+  Render.reset();
   if (screenType == 0) {
 
     if (passListEnabled && passListVisible && passListActive == false) {
@@ -873,6 +878,7 @@ void handleDoubleClick() {
 
 void handleMultiClick() {
   int clicks = button.getNumberClicks();
+  Render.reset();
   if (clicks == 3) {
     if (screenType == -1) {
       toggleKeyboardMode();
@@ -900,11 +906,11 @@ void handleMultiClick() {
   }
   if (clicks == 5) {
     if (screenType == 0) {
-      String kl = ExtTOTP.decode(currentPwdRule.substring(currentPwdRule.lastIndexOf("||")+1).c_str());
+      String kl = ExtTOTP.decode(currentPwdRule.substring(currentPwdRule.lastIndexOf("||")+2).c_str());
       DateTime nowT = ExtRTC.now();
-      delay(1000);
       String code = ExtTOTP.getCode(nowT.unixtime());
-      keyboardPrint(currentPwdRule);
+//      keyboardPrint(String(nowT.unixtime()));
+      keyboardPrint(code);
 //      keyboardPrint(code);
     }
   }
@@ -976,10 +982,13 @@ void loadMetaData() {
   String dataF = readMeta(SD_MMC);
   //  dataF = "THEME_CUSTOM:255,0,0,128,0,0,255,0,0,180,46,26";
   passListEnabled = false;
+  const String FLAG_NTP_STATUS = "NTP_STATUS:";
+  const String FLAG_NTP_WIFI_SSID = "NTP_WIFI_SSID:";
+  const String FLAG_NTP_WIFI_PWD = "NTP_WIFI_PWD:";
+  const String FLAG_NTP_URL = "NTP_URL:";
   const String FLAG_BLE_SECURITY_PARAM = "BLE_SECURITY_PARAM:";
   const String FLAG_CUSTOM_MAX_PWD_STRING_SIZE = "CUSTOM_MAX_PWD_STRING_SIZE:";
   if (dataF.indexOf(FLAG_CUSTOM_MAX_PWD_STRING_SIZE) != -1) {
-    passListEnabled = true;
     int xstart = dataF.indexOf(FLAG_CUSTOM_MAX_PWD_STRING_SIZE) + FLAG_CUSTOM_MAX_PWD_STRING_SIZE.length();
     int xend = dataF.indexOf('\n', xstart);
     int customMaxStringSize = dataF.substring(xstart, xend).toInt();
@@ -1002,6 +1011,30 @@ void loadMetaData() {
   }
   if (dataF.indexOf("LOCALE_RU") != -1) {
     locale = "ru";
+  }
+  if (dataF.indexOf(FLAG_NTP_STATUS) != -1) {
+    int xstart = dataF.indexOf(FLAG_NTP_STATUS) + FLAG_NTP_STATUS.length();
+    int xend = dataF.indexOf('\n', xstart);
+    String ntpStatus = dataF.substring(xstart, xend);
+    String ntpWifiSSID ="";
+    String ntpWifiPwd ="";
+    String ntpWifiUrl ="";
+    if (dataF.indexOf(FLAG_NTP_WIFI_SSID) != -1) {
+      int xstart = dataF.indexOf(FLAG_NTP_WIFI_SSID) + FLAG_NTP_WIFI_SSID.length();
+      int xend = dataF.indexOf('\n', xstart);
+      ntpWifiSSID = dataF.substring(xstart, xend);
+    }
+    if (dataF.indexOf(FLAG_NTP_WIFI_PWD) != -1) {
+      int xstart = dataF.indexOf(FLAG_NTP_WIFI_PWD) + FLAG_NTP_WIFI_PWD.length();
+      int xend = dataF.indexOf('\n', xstart);
+      ntpWifiPwd = dataF.substring(xstart, xend);
+    }
+    if (dataF.indexOf(FLAG_NTP_URL) != -1) {
+      int xstart = dataF.indexOf(FLAG_NTP_URL) + FLAG_NTP_URL.length();
+      int xend = dataF.indexOf('\n', xstart);
+      ntpWifiUrl = dataF.substring(xstart, xend);
+    }
+    Config.setNTPConfig(ntpStatus, ntpWifiSSID, ntpWifiPwd, ntpWifiUrl);
   }
   if (dataF.indexOf(FLAG_BLE_SECURITY_PARAM) != -1) {
     int xstart = dataF.indexOf(FLAG_BLE_SECURITY_PARAM) + FLAG_BLE_SECURITY_PARAM.length();
@@ -1244,13 +1277,14 @@ void setup() {
   tft.setRotation(-1);
   tft.fillScreen(THEME_BG_COLOR);
 
+  sectionsMenu.setTheme(theme);
   sectionsMenu.setColor(THEME_FONT_COLOR, THEME_BG_COLOR);
   preferences.begin("passman", false);
   isBTKeyboardModeActive = preferences.getString("mode", "") == "bt";
   sectionsMenu.setIsBtMode(isBTKeyboardModeActive);
   String cachedTs = preferences.getString("ts", "");
   String formattedTime = ExtRTC.init(cachedTs);
-//  Keyboard.print(formattedTime);
+  Keyboard.print(formattedTime);
   
   DateTime now = ExtRTC.now();
 
@@ -1280,7 +1314,7 @@ void setup() {
   sectionsMenu.setLocale(locale);
 
   if (!isBTKeyboardModeActive) {
-    if (autostartBluetooth) {
+    if (autostartWifi) {
       startWebserver();
     }
   }
@@ -1360,6 +1394,7 @@ void processUpdateSorting(std::string value) {
 void processSyncTime(String ts) {
   preferences.begin("passman");
   preferences.putString("ts", ts);
+  ExtRTC.syncTime(ts);
   preferences.end();
   
 }
@@ -1467,6 +1502,7 @@ void loop() {
   button.tick();
   asyncQueue.tick();
   LED.tick();
+  Render.tick(tft, theme);
 
   delay(5);
 }
